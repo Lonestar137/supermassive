@@ -11,76 +11,120 @@ const mint = '#73ffcb', amber = '#ffbf4d';
 let scale, cx, cy, ratio, state, angle, speed, elapsed, mass, core, next;
 let matter, sparks, history, finish, clock = 0, sound = true, audio;
 let star, nextStar, cloudIndex;
-const levels = [
-  {player:14, core:29}, {player:13, core:30}, {player:12, core:31},
-  {player:10, core:32.5}, {player:8, core:34}
-];
+levels.forEach((l,i)=>$('level').add(new Option(`${i+1} · ${l.name}`)));
 const survivalStart={player:14,core:26};
 let level = 0, particles;
 let modifiers, fractionalMass, payout;
-let survival=false, score, scoreRemainder, multiplier, wave, noticeUntil;
+let survival=false, score, scoreRemainder, multiplier, wave, noticeUntil, notice;
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+let launchProgress=0, galaxyTime=0;
+const zooming=()=>state==='launching'||state==='returning';
+let reveal;
+let scorePops;
+let supernovas;
+const shockRange=190, shockTime=.55, novaLife=1.5;
+const clusterGap=.32, popLife=1.45;
 const clockText=seconds=>[Math.floor(seconds/60),Math.floor(seconds%60)].map(n=>String(n).padStart(2,'0')).join(':');
 const formatScore=value=>value.toLocaleString('en-US');
 const held = new Set();
 
-let mix, selectedTrack=3, previewing=false;
+// The transport owns its own clock. A first orbit starts idle music; an
+// explicit pause or stop stays in effect across retries and mode changes.
+let mix, selectedTrack=0, playback='idle', cue=0, repeatSong=false, seeking=false, pickedSong=false;
 try {
   const saved=loadSetting('track');
   const index=soundtrack.findIndex(song=>song.title===saved);
-  if(index>=0) selectedTrack=index;
-  $('rotateTracks').checked=loadSetting('rotate')!=='false';
+  if(index>=0) { selectedTrack=index; pickedSong=true; }
+  repeatSong=loadSetting('rotate')==='false';
 } catch { /* Use the default playlist. */ }
-$('rotateTracks').onchange=()=>{
-  try { localStorage.setItem('supermassive.rotate',String($('rotateTracks').checked)); } catch { /* Session only. */ }
-};
-function advanceTrack() {
-  if(state!=='playing' || !$('rotateTracks').checked) return false;
-  selectedTrack=(selectedTrack+1)%soundtrack.length;
-  syncAudio();
-  return true;
-}
 function enableAudio() {
   if (!window.AudioContext) return;
   audio ??= new AudioContext();
-  mix ??= createGameAudio(audio,advanceTrack);
+  mix ??= createGameAudio(audio,()=>playSong(selectedTrack+(repeatSong?0:1)));
   audio.resume();
 }
 function syncAudio() {
-  const listening=state!=='merge' && (state==='playing' || previewing);
   mix?.mix(sound ? $('masterGain').value/100 : 0,$('musicGain').value/100,$('effectsGain').value/100);
-  mix?.track(listening ? selectedTrack : -1);
   $('waves').setAttribute('d',sound ? 'M16 8q4 4 0 8M19 5q7 7 0 14' : 'M16 9l6 6m0-6-6 6');
   $('sound').setAttribute('aria-label',sound ? 'Mute sound' : 'Enable sound');
-  Array.from($('tracks').children).forEach((button,i)=>{
-    const chosen=i===selectedTrack;
-    button.setAttribute('aria-pressed',String(chosen));
-    button.firstChild.textContent=`${chosen && listening && sound ? '■' : '▶'} ${soundtrack[i].title}`;
-  });
 }
+function showPosition() {
+  const seconds=seeking ? Number($('seek').value) : playback==='playing' ? mix.position() : cue;
+  if(!seeking) $('seek').value=seconds;
+  const time=clockText(seconds);
+  $('playTime').textContent=time;
+  $('seek').setAttribute('aria-valuetext',`${time} of ${$('duration').textContent}`);
+}
+function showPlayer() {
+  const song=soundtrack[selectedTrack], running=playback==='playing';
+  $('tracks').selectedIndex=selectedTrack;
+  $('trackNumber').textContent=`${selectedTrack+1} / ${soundtrack.length}`;
+  $('instrument').textContent=song.sound;
+  $('tempo').textContent=`${song.bpm} BPM`;
+  $('playState').textContent=running?'Now playing':playback==='idle'?'Soundtrack':playback;
+  $('seek').max=trackDuration(song);
+  $('duration').textContent=clockText(Math.round(trackDuration(song)));
+  $('playIcon').setAttribute('d',running?'M6 5h4v14H6ZM14 5h4v14h-4Z':'M6 4v16l13-8Z');
+  $('playTrack').title=running?'Pause music':'Play music';
+  $('playTrack').setAttribute('aria-label',$('playTrack').title);
+  $('repeatTrack').setAttribute('aria-pressed',String(repeatSong));
+  $('repeatTrack').title=repeatSong?'Repeat on · Click to rotate songs':'Repeat song';
+  showPosition();
+}
+function playSong(index,offset=0) {
+  if(!mix) return;
+  selectedTrack=(index+soundtrack.length)%soundtrack.length;
+  seeking=false;
+  playback='playing';
+  mix.track(selectedTrack,offset);
+  showPlayer();
+}
+function chooseSong(index) {
+  pickedSong=true;
+  enableAudio();
+  syncAudio();
+  playSong(index);
+  try { localStorage.setItem('supermassive.track',soundtrack[selectedTrack].title); } catch { /* Session only. */ }
+}
+function haltSong(stop) {
+  cue=stop?0:mix.position();
+  playback=stop?'stopped':'paused';
+  seeking=false;
+  mix?.track(-1);
+  showPlayer();
+}
+soundtrack.forEach(song=>$('tracks').add(new Option(song.title)));
+$('tracks').onchange=()=>chooseSong($('tracks').selectedIndex);
+$('previousTrack').onclick=()=>chooseSong(selectedTrack-1);
+$('nextTrack').onclick=()=>chooseSong(selectedTrack+1);
+$('playTrack').onclick=()=>{
+  if(playback==='playing') return haltSong(false);
+  enableAudio();
+  syncAudio();
+  playSong(selectedTrack,cue);
+};
+$('stopTrack').onclick=()=>haltSong(true);
+$('repeatTrack').onclick=()=>{
+  repeatSong=!repeatSong;
+  try { localStorage.setItem('supermassive.rotate',String(!repeatSong)); } catch { /* Session only. */ }
+  showPlayer();
+};
+$('seek').oninput=()=>{ seeking=true; showPosition(); };
+$('seek').onchange=()=>{
+  seeking=false;
+  cue=Number($('seek').value);
+  if(playback==='playing') playSong(selectedTrack,cue);
+  else showPosition();
+};
+showPlayer();
+setInterval(()=>{
+  if(!$('mixer').hidden && playback==='playing' && !seeking) showPosition();
+},200);
 function mixer(open) {
   $('mixer').hidden=!open;
   $('music').setAttribute('aria-expanded',String(open));
-  if(!open && previewing) {
-    previewing=false;
-    syncAudio();
-  }
+  if(open) showPlayer();
 }
-soundtrack.forEach((song,i)=>{
-  const button=document.createElement('button');
-  const description=document.createElement('small');
-  description.textContent=song.sound;
-  button.append(document.createElement('span'),`${song.bpm} BPM`,description);
-  button.onclick=()=>{
-    enableAudio();
-    const stop=sound && selectedTrack===i && (previewing || state==='playing');
-    selectedTrack=stop && state==='playing' ? -1 : i;
-    try { localStorage.setItem('supermassive.track',song.title); } catch { /* Session only. */ }
-    previewing=!stop && state!=='playing';
-    sound=true;
-    syncAudio();
-  };
-  $('tracks').append(button);
-});
 $('music').onclick=()=>mixer($('mixer').hidden);
 for(const slider of document.querySelectorAll('#volumes input')) {
   const key=`supermassive.${slider.id}`;
@@ -123,16 +167,14 @@ function incoming(intercept,flight,spin) {
 
 // Each grain has its own crossing time and angle. Slightly later grains
 // cross farther clockwise so coasting through the cloud sweeps up its tail.
-function cloud(center, flight, spin, count, spread, previewRadius) {
+function cloud(center, flight, spin, count, spread) {
   const palette=cloudColors[cloudIndex++%cloudColors.length];
   for(let i=0;i<count;i++) {
     const delay = (random()+random()+random()-1.5)*.55;
     const time = flight+delay;
     const crossing = center + delay*.48 + (random()+random()-1)*spread;
     const drift = spin + (random()-.5)*.16;
-    const grain=previewRadius
-      ? polarPosition({a:crossing,r:previewRadius+(random()-.5)*88,v:115,spin:drift})
-      : incoming(crossing,time,drift);
+    const grain=incoming(crossing,time,drift);
     grain.size=.8+random()**2*1.7;
     grain.mistPhase=center+i*2.4;
     grain.tint=palette[delay+(random()-.5)*.45>0?0:1];
@@ -140,21 +182,26 @@ function cloud(center, flight, spin, count, spread, previewRadius) {
   }
 }
 function launch(first = false) {
+  const gentle=system?.gentle;
   const difficulty = Math.min(1,elapsed/40);
-  const flight = first ? 2.7 : 2.1 - difficulty*.55 + random()*.75;
-  const spin = (random()-.5)*(.18+difficulty*.24);
+  const flight = first ? 2.7 : gentle ? 2.15 : 2.1 - difficulty*.55 + random()*.75;
+  const spin = (random()-.5)*(gentle ? .09 : .18+difficulty*.24);
   // Integrate the boost curve from coasting, leaving time to react even
   // when a heavy player needs a long run-up to reach a fast comet.
   const ramp = boostTime();
   const reach = boost*flight - (boost-coast)*ramp*(1-Math.exp(-flight/ramp));
   const min = coast*flight + .55;
   const max = Math.min(5.25,reach-.45);
-  const intercept = angle + (first ? 3.55 : min+random()*(max-min));
-  const value = first ? 2 : 1+Math.floor(random()*3);
-  matter.push({...incoming(intercept,flight,spin),value,trail:[]});
-  cloud(intercept,flight,spin,100,.42);
-  cloud(intercept+1.5+random()*3,flight+.35,-spin,44,.7);
-  if(++wave%3===2) {
+  const intercept = angle + (first ? 3.55 : gentle ? [3.2,4.1,2.7][wave%3] : min+random()*(max-min));
+  const tidal=system?.fracture && wave%system.fracture===2;
+  const value = tidal ? 5 : gentle ? 1 : first ? 2 : 1+Math.floor(random()*3);
+  matter.push({...incoming(intercept,flight,spin),value,tidal,trail:[]});
+  const [dense,thin]=system?.streams??[100,44];
+  cloud(intercept,flight,spin,dense,gentle ? .32 : .42);
+  cloud(intercept+1.5+random()*3,flight+.35,-spin,thin,.7);
+  wave++;
+  if(tidal && wave===3) announce('Tidal breakup · Follow the orange debris',3);
+  if(wave%3===2 && (!gentle || wave>=5)) {
     // Offer a reachable alternative to flying straight into the dense cloud.
     const target=intercept+(intercept-angle<(min+max)/2 ? 1 : -1)*Math.min(1.15,(max-min)/2);
     particles.push({...incoming(target,flight,spin),nova:true,size:2.5,tint:rose,mistPhase:target});
@@ -171,27 +218,86 @@ function award(points,percent=100) {
   score+=whole;
   if(survival) progress.accrue(whole);
   $('points').textContent=formatScore(score);
+  return whole;
+}
+// Roll consecutive catches into one visible gain, excluding Survival's clock bonus.
+function awardCatch(points,percent) {
+  const gain=award(points,percent);
+  if(!gain) return;
+  let pop=scorePops.at(-1);
+  if(!pop || clock-pop.last>clusterGap) {
+    pop={points:0,born:clock};
+    scorePops.push(pop);
+  }
+  pop.points+=gain;
+  pop.last=clock;
+  pop.x=player.x;
+  pop.y=player.y-playerRadius();
 }
 const timeBonus=()=>20+10*Math.floor(elapsed/30);
 function objective() {
+  if(elapsed<noticeUntil) {
+    $('message').textContent=notice;
+    return;
+  }
   if(particles.some(p=>p.nova)) {
-    $('message').innerHTML='<span class="special">✦ Nova · Catch +0.25× · Miss resets to 1×</span>';
+    $('message').innerHTML='<span class="special">✦ Nova incoming</span>';
   } else {
-    $('message').textContent=survival
-      ? `Keep both small · +${Math.floor(timeBonus()*modifiers.time*multiplier/100)} pts/s · Bonus rises every 30s`
-      : 'Be larger when the horizons touch';
+    $('message').textContent=survival ? 'Get the highest score you can' : 'Eat or be eaten';
   }
 }
-function resolveNova(n,caught,consumed) {
+function announce(text,duration) {
+  notice=text;
+  $('message').textContent=text;
+  noticeUntil=elapsed+duration;
+}
+function resolveNova(n,caught,consumed,stolen=false) {
   multiplier=caught ? multiplier+.25 : 1;
   $('multiplier').textContent=multiplier.toFixed(2)+'×';
-  $('message').textContent=caught ? `✦ Nova caught · ${multiplier.toFixed(2)}× score` :
-    `${consumed?'Core absorbed Nova':'Nova escaped'} · Multiplier reset to 1×`;
-  noticeUntil=elapsed+1.45;
-  burst(n.x,n.y,caught?'#ff98ed':consumed?mint:'#99819d');
+  announce(caught ? `✦ Nova caught · ${multiplier.toFixed(2)}× score` :
+    `${stolen?'Rival absorbed Nova':consumed?'Core absorbed Nova':'✦ Supernova'} · Multiplier reset to 1×`,1.45);
+  if(caught || consumed || stolen) burst(n.x,n.y,stolen?rivalColor:caught?'#ff98ed':mint);
+  else {
+    supernovas.push({x:n.x,y:n.y,age:0,hit:new Set()});
+    mix?.supernova();
+  }
+}
+function shockRadius(age) {
+  return shockRange*(1-(1-Math.min(1,age/shockTime))**2);
+}
+function scatter(wave,p,radius) {
+  // Approach paths are scripted outside the radar. Once a wave reaches
+  // one, release it into free flight so the impulse lasts past this step.
+  if(p.bound || wave.hit.has(p)) return;
+  const dx=p.x-wave.x, dy=p.y-wave.y;
+  if(dx*dx+dy*dy>radius*radius) return;
+  wave.hit.add(p);
+  const distance=hypot(dx,dy);
+  const kick=320*(1-distance/shockRange)**1.5/(p.value?2+p.value:1);
+  if(p.remaining>0) {
+    p.remaining=0;
+    polarPosition(p);
+  }
+  p.vx+=kick*(distance?dx/distance:1);
+  p.vy+=kick*(distance?dy/distance:0);
+}
+function advanceSupernovas(dt) {
+  for(const wave of supernovas) {
+    wave.age+=dt;
+    if(!wave.hit) continue;
+    const radius=shockRadius(wave.age);
+    for(const p of particles) scatter(wave,p,radius);
+    for(const p of matter) scatter(wave,p,radius);
+    if(wave.age>=shockTime) wave.hit=null;
+  }
+  while(supernovas.length && supernovas[0].age>=novaLife) supernovas.shift();
 }
 function reset(preview = false) {
   modifiers=progress.begin(survival);
+  if(preview && playback==='idle' && !pickedSong) {
+    selectedTrack=survival?0:soundtrack.findIndex(song=>song.title===levels[level].track);
+    showPlayer();
+  }
   score=scoreRemainder=wave=noticeUntil=0;
   multiplier=1;
   $('points').textContent='0';
@@ -210,21 +316,24 @@ function reset(preview = false) {
   cloudIndex = Math.floor(random()*cloudColors.length);
   nextStar = (5+random()*3)*100/modifiers.stars;
   sparks = [];
+  scorePops = [];
+  supernovas = [];
   for (const bh of [player,centerBH]) Object.assign(bh,{dx:0,dy:0,vx:0,vy:0,x:0,y:0});
   placePair();
+  prepareSystem();
   history = Array.from({length:70}, (_,j) => ({
     x:orbit*cos(angle-j*.012),y:orbit*sin(angle-j*.012)
   }));
-  matter = preview ? [[-.32,306],[.69,258],[1.89,155],[2.84,323],[3.72,257],[4.92,334]]
-    .map(([a,r],i) => {
-      const p = polarPosition({a,r,v:[110,155,86,145,98,130][i],spin:.13,value:1+i%3,trail:[]});
-      for(let j=72;j>0;j--) emitDust(p,j/120);
-      return p;
-    }) : [];
+  matter = [];
   next = 0;
-  if (preview) {
-    for (const p of matter) cloud(p.a,2,0,60,.48,p.r);
-  } else launch(true);
+  $('systemName').textContent=system ? `${level+1} · ${system.name}` : '';
+  $('systemName').hidden=!system;
+  if(system) {
+    const units=document.createElement('small');
+    units.textContent=`1 unit = ${system.unit.toLocaleString('en-US')} M☉`;
+    $('systemName').append(units);
+  }
+  if(!preview) launch(true);
   updateHUD();
 }
 function updateHUD() {
@@ -248,24 +357,30 @@ function grow(playerGain,coreGain,percent=100) {
   checkContact();
 }
 function mode(value) {
+  const fromLaunch=(zooming()||state==='revealing') && value==='playing';
+  if(state==='ready' && value!=='ready') galaxy.dismiss();
   state = value;
-  previewing=false;
   mixer(false);
   mix?.mode(value);
   syncAudio();
   document.body.dataset.state = value;
-  held.clear();
+  document.body.dataset.mode=survival?'survival':'campaign';
+  if(!fromLaunch) held.clear();
   const playing = value === 'playing', paused = value === 'paused';
+  const transition=zooming()||value==='revealing';
   const ended=value==='won'||value==='lost';
   const final = level===levels.length-1;
   $('campaign').setAttribute('aria-pressed',String(!survival));
   $('survival').setAttribute('aria-pressed',String(survival));
+  $('menuRecord').textContent=$('record').textContent;
+  $('menu').hidden=!(ended||paused);
+  $('modes').inert=transition;
   $('level').hidden=survival;
   $('endless').hidden=!survival;
-  $('level').disabled = playing || value==='merge';
-  $('restart').hidden = value === 'ready';
+  $('level').disabled = playing || transition || value==='merge';
+  $('restart').hidden = value === 'ready'||transition;
   $('plasma').hidden = true;
-  $('upgrades').disabled = value==='merge';
+  $('upgrades').disabled = value==='merge'||transition;
   $('results').hidden=$('reward').hidden=!ended;
   if(ended) {
     const best=progress.best(level);
@@ -275,34 +390,53 @@ function mode(value) {
   }
   if(!$('reward').hidden) $('reward').textContent=`◆ +${payout} Flux · Upgrades →`;
   $('start').hidden = playing || value === 'merge';
-  $('start').querySelector('span').textContent = paused ? 'Resume' : value === 'ready' ? 'Start orbit' :
+  $('start').inert=transition;
+  $('start').querySelector('span').textContent = paused ? 'Resume' : value === 'ready'||transition ? 'Start orbit' :
     survival ? 'Try again' : value==='won' ? (final ? 'Play again' : `Level ${level+2} →`) : 'Retry level';
   $('pause').disabled = !(playing || paused);
   $('pause').setAttribute('aria-label', paused ? 'Resume' : 'Pause');
   $('symbol').setAttribute('d', paused ? 'M8 6l9 6-9 6Z' : 'M8 5v14M16 5v14');
   $('status').textContent = ({ready:'System ready',playing:'Tracking',paused:'Paused',merge:'Merging',won:'Core absorbed',lost:'Signal lost'})[value];
-  $('message').textContent = ({won:final?'Final core absorbed':`Level ${level+1} complete`,
-    lost:survival?`Survived ${clockText(elapsed)}`:`Level ${level+1} · Signal lost`,
+  $('message').textContent = ({won:final?'Chapter 1 complete':`${levels[level].name} complete`,
+    lost:survival?`Survived ${clockText(elapsed)}`:defeatedByRival?'Rival absorbed you':`Level ${level+1} · Signal lost`,
     paused:survival?'Survival paused':`Level ${level+1} · Orbit paused`})[value] || '';
-  if(playing) objective();
-  $('hint').textContent = ended ? `You ${mass.toFixed(3)} · Core ${core.toFixed(3)}` :
-    survival ? 'Keep both black holes small to delay the merger' : 'Hold to accelerate · Release to coast';
+  if(playing && system && !elapsed) announce(system.lesson,4.5);
+  else if(playing) objective();
+  $('hint').textContent = ended ? `You ${mass.toFixed(3)} · ${defeatedByRival?'Rival':'Core'} ${(defeatedByRival?rival.mass:core).toFixed(3)}` :
+    'Hold to accelerate · Release to coast';
 }
 function start(restart = false) {
+  if(zooming()||state==='revealing') return;
   if (!restart && (state === 'playing' || state === 'merge')) return;
   enableAudio();
+  const entering=state==='ready';
+  const advancing=!restart && state==='won' && level<levels.length-1;
+  if(advancing) {
+    // The remnant is the new player viewed at the previous system's scale.
+    reveal={radius:radius(mass+core),phase:contactAngle+speed*1.3+1.7,time:0,
+      duration:reducedMotion.matches ? .35 : 2.6};
+  }
   if (!restart && state==='won') level=(level+1)%levels.length;
+  if(!restart && state==='won') paintRadar();
   if (restart || state !== 'paused') reset();
-  mode('playing');
+  if(entering) launchProgress=0;
+  mode(entering?'launching':advancing?'revealing':'playing');
+  if(playback==='idle') playSong(selectedTrack,cue);
 }
 function pause() {
   if (state === 'playing') mode('paused');
   else if (state === 'paused') start();
 }
 $('start').onclick = () => start();
+$('menu').onclick=()=>{
+  // Keep the current orbit or merger visible until the galaxy covers it.
+  launchProgress=1;
+  mode('returning');
+};
 function chooseMode(endurance) {
-  if(survival===endurance || state==='playing'||state==='merge') return;
+  if(survival===endurance || state!=='ready') return;
   survival=endurance;
+  paintRadar();
   reset(true);
   mode('ready');
 }
@@ -316,6 +450,7 @@ $('upgrades').onclick=$('reward').onclick=()=>{
 $('level').onchange = () => {
   level = $('level').selectedIndex;
   $('level').blur();
+  paintRadar();
   reset(true);
   mode('ready');
 };
@@ -331,6 +466,12 @@ window.onkeydown = e => {
   if(e.code==='Escape' && !$('mixer').hidden) { mixer(false); return; }
   if(e.target.closest('#mixer') && !$('mixer').hidden) return;
   if(e.target===$('level')) return;
+  if(state==='ready' && (e.code==='ArrowLeft'||e.code==='ArrowRight')) {
+    e.preventDefault();
+    chooseMode(e.code==='ArrowRight');
+    return;
+  }
+  if(e.target.matches('#menu,#upgrades,#reward,#menuNova') && e.code==='Space') return;
   if (e.code === 'Space') {
     e.preventDefault();
     if (!e.repeat) { start(); held.add('space'); }
@@ -343,7 +484,7 @@ window.onkeyup = e => { if (e.code === 'Space') held.delete('space'); };
 window.onpointerdown = e => {
   if (e.target.closest('#mixer')) return;
   if (!e.target.closest('#music') && !$('mixer').hidden) mixer(false);
-  if (state === 'playing' && !e.target.closest('button,select') && e.button === 0) held.add(e.pointerId);
+  if ((state === 'playing'||state==='launching'||state==='revealing') && !e.target.closest('button,select') && e.button === 0) held.add(e.pointerId);
 };
 window.onpointerup = window.onpointercancel = e => held.delete(e.pointerId);
 
@@ -354,13 +495,21 @@ function collect(j) {
   const [p] = matter.splice(j,1);
   burst(p.x,p.y,amber);
   mix?.impact(false);
-  award(p.value*80);
+  awardCatch(p.value*80);
   grow(p.value*80,0,modifiers.comets);
 }
 function checkContact() {
+  if(state!=='playing') return;
+  if(rival) {
+    checkRival();
+    if(state!=='playing') return;
+  }
   if (separation>playerRadius()+coreRadius()) return;
-  contactAngle=Math.atan2(player.y,player.x);
-  payout=progress.finish(mass>core,level,score,elapsed);
+  finishRun(centerBH);
+}
+function finishRun(other) {
+  contactAngle=Math.atan2(player.y-other.y,player.x-other.x);
+  payout=progress.finish(!defeatedByRival && mass>core,level,score,elapsed);
   mode('merge');
 }
 function burst(x,y,color) {
@@ -457,6 +606,18 @@ function fall(p,dt) {
   }
   const c=corePull/Math.sqrt(dc2),m=playerPull/Math.sqrt(dp2);
   let ax=cx*c+px*m,ay=cy*c+py*m;
+  for(const s of companions) {
+    const x=s.x-p.x,y=s.y-p.y;
+    const d2=x*x+y*y+80**2;
+    const pull=gravity*2*s.remainingMass/s.initialMass/(d2*Math.sqrt(d2));
+    ax+=x*pull; ay+=y*pull;
+  }
+  if(rival) {
+    const x=rival.x-p.x,y=rival.y-p.y;
+    const d2=x*x+y*y+100;
+    const pull=gravity*rival.mass/(d2*Math.sqrt(d2));
+    ax+=x*pull; ay+=y*pull;
+  }
   for (const comet of matter) {
     if (comet===p) continue;
     const x=comet.x-p.x,y=comet.y-p.y;
@@ -472,7 +633,7 @@ function fall(p,dt) {
 }
 function sweepClouds(dt) {
   const reach=playerRadius(), inner=coreRadius();
-  let caught=0, missedCount=0;
+  let caught=0, missedCount=0, stolenCount=0;
   for(let i=particles.length-1;i>=0;i--) {
     const p=particles[i];
     fall(p,dt);
@@ -480,24 +641,36 @@ function sweepClouds(dt) {
     const consumed=(x-centerBH.x)**2+(y-centerBH.y)**2<=inner**2;
     const pickup=(reach+p.size)*(p.nova?modifiers.magnet/100:1);
     const captured=!consumed && (x-player.x)**2+(y-player.y)**2<=pickup**2;
+    const stolen=!captured && !consumed && rival &&
+      (x-rival.x)**2+(y-rival.y)**2<=radius(rival.mass)**2;
     if (consumed) missedCount++;
+    else if(stolen) stolenCount++;
     else if (captured) {
       caught++;
       sparks.push({x,y,dx:(player.x-x)*6,dy:(player.y-y)*6,color:amber,life:.16});
-    } else if(p.age<12) continue;
-    if(p.nova) resolveNova(p,captured,consumed);
+    } else {
+      // Detonate escaping Novas at the outer radar, not off-screen at 12s.
+      const escaping=p.nova && !p.bound && p.age>0 && p.r>=259 && x*p.vx+y*p.vy>0;
+      if(p.age<12 && !escaping) continue;
+    }
+    if(p.nova) resolveNova(p,captured,consumed,stolen);
     particles[i]=particles[particles.length-1];
     particles.pop();
   }
-  if (!caught && !missedCount) return;
-  mix?.feed(caught,missedCount);
-  if(caught) award(caught*4,modifiers.yield);
+  if (!caught && !missedCount && !stolenCount) return;
+  if(stolenCount) feedRival(stolenCount*2);
+  mix?.feed(caught,missedCount+stolenCount);
+  if(caught) awardCatch(caught*4,modifiers.yield);
   grow(caught*4,missedCount*2,modifiers.particles);
 }
 
+// Stellar mass uses the same integer thousandths as grow().
+function stellarMass(radius,initialMass) {
+  return {radius,initialRadius:radius,initialMass,remainingMass:initialMass,
+    flow:0,coreFlow:0,rivalFlow:0,fraction:0,coreFraction:0,rivalFraction:0};
+}
 // A flyby is behind the playfield. Its projected path grazes the player's
 // orbit, moving clockwise so coasting alongside it can prolong the siphon.
-const plasmaSupply=1500; // thousandths of mass
 function launchStar() {
   const a=random()*tau, nx=cos(a), ny=sin(a);
   const offset=orbit+55+random()*35;
@@ -507,11 +680,35 @@ function launchStar() {
   const distance=Math.min(edgeX,edgeY)+145;
   const velocity=Math.max(74+random()*12,distance/9);
   star={x:x+ny*distance,y:y-nx*distance,vx:-ny*velocity,vy:nx*velocity,
-    radius:39+random()*11,flow:0,extracted:0,fraction:0};
+    ...stellarMass(39+random()*11,1500)};
   nextStar=elapsed+(24+random()*6)*100/modifiers.stars;
 }
 
 function advanceStar(dt) {
+  if(system?.gentle) return;
+  if(system?.paths) {
+    let strongest=null,peak=.025;
+    for(let i=companions.length-1;i>=0;i--) {
+      const s=companions[i];
+      const exposure=system.contested ? smooth(Math.max(0,Math.min(1,(280-hypot(s.x,s.y))/45))) : 1;
+      siphon(s,dt,exposure);
+      if(!s.remainingMass) companions.splice(i,1);
+      if(state!=='playing') return;
+      if(!s.remainingMass) continue;
+      const flow=Math.max(s.flow,s.coreFlow,s.rivalFlow);
+      if(flow>=peak) { strongest=s; peak=flow; }
+    }
+    const hud=$('plasma');
+    hud.hidden=!strongest;
+    if(!hud.hidden) {
+      const feeds=Number(strongest.flow>=.025)+Number(strongest.coreFlow>=.025)+Number(strongest.rivalFlow>=.025);
+      const action=feeds===3?'All siphoning':feeds===2?'Both siphoning':
+        strongest.rivalFlow>=.025?'Rival siphoning':strongest.coreFlow>=.025?'Core siphoning':'Siphoning';
+      const label=`${action} · ${strongest.type.name} · ${Math.ceil(100*strongest.remainingMass/strongest.initialMass)}% left`;
+      if(hud.textContent!==label) hud.textContent=label;
+    }
+    return;
+  }
   if(!star && elapsed>=nextStar) launchStar();
   if(!star) return;
   const s=star;
@@ -533,44 +730,101 @@ function advanceStar(dt) {
     $('plasma').hidden=true;
     return;
   }
-  const distance=hypot(s.x-player.x,s.y-player.y);
-  const reach=(s.radius+playerRadius()+115)*modifiers.plasma/100;
-  const strength=s.extracted<plasmaSupply ? smooth(Math.max(0,1-distance/reach)) : 0;
-  s.flow+=(strength-s.flow)*(1-Math.exp(-dt*14));
-  s.fraction+=strength*dt*850;
-  const gain=Math.min(plasmaSupply-s.extracted,Math.floor(s.fraction));
-  if(gain>0) {
-    s.fraction-=gain;
-    s.extracted+=gain;
-    mix?.feed(gain/4,0);
-    award(gain,10);
-    grow(gain,0);
+  const nearby=hypot(s.x,s.y)<orbit+s.radius+playerRadius()+165;
+  siphon(s,dt);
+  if(!s.remainingMass) {
+    star=null;
+    $('plasma').hidden=true;
+    return;
   }
+  if(state!=='playing') return;
   const hud=$('plasma');
-  const nearby=state==='playing' && hypot(s.x,s.y)<orbit+reach+50;
-  if(hud.hidden===nearby) hud.hidden=!nearby;
+  hud.hidden=!nearby;
   if(nearby) {
-    const text=s.extracted ? `Plasma +${(s.extracted/1000).toFixed(2)} mass` :
+    const text=s.remainingMass<s.initialMass ? `Plasma +${((s.initialMass-s.remainingMass)/1000).toFixed(2)} mass` :
       'Fly near the star to siphon plasma';
     if(hud.textContent!==text) hud.textContent=text;
+  }
+}
+function plasmaPull(s,body,r,exposure) {
+  const reach=(s.radius+r+(s.type?.reach??115))*(body===player?modifiers.plasma/100:1);
+  return exposure*smooth(Math.max(0,1-hypot(s.x-body.x,s.y-body.y)/reach));
+}
+function siphon(s,dt,exposure=1) {
+  const strength=plasmaPull(s,player,playerRadius(),exposure);
+  s.flow+=(strength-s.flow)*(1-Math.exp(-dt*14));
+  s.fraction+=strength*dt*(s.type?s.type.rate*strength:850);
+  const available=s.remainingMass;
+  let stolen=0,rivalGain=0;
+  if(system?.contested || system?.rival) {
+    // Both opponents use the same transfer efficiency (900 for the blue giant).
+    const rate=s.type.rate*6/11;
+    const pull=plasmaPull(s,centerBH,coreRadius(),exposure);
+    s.coreFlow+=(pull-s.coreFlow)*(1-Math.exp(-dt*14));
+    s.coreFraction+=pull*pull*dt*rate;
+    stolen=Math.floor(s.coreFraction);
+    s.coreFraction-=stolen;
+    if(rival) {
+      const drain=plasmaPull(s,rival,radius(rival.mass),exposure);
+      s.rivalFlow+=(drain-s.rivalFlow)*(1-Math.exp(-dt*14));
+      s.rivalFraction+=drain*drain*dt*rate;
+      rivalGain=Math.floor(s.rivalFraction);
+      s.rivalFraction-=rivalGain;
+    } else s.rivalFlow=0;
+  }
+  const gain=Math.min(available,Math.floor(s.fraction));
+  s.fraction%=1;
+  stolen=Math.min(stolen,available-gain);
+  rivalGain=Math.min(rivalGain,available-gain-stolen);
+  if(gain || stolen || rivalGain) {
+    s.remainingMass-=gain+stolen+rivalGain;
+    // A loose envelope collapses faster than a compact stellar core.
+    s.radius=s.initialRadius*(s.remainingMass/s.initialMass)**(s.type?.shrink??1/3);
+    mix?.feed(gain/4,(stolen+rivalGain)/4);
+    if(gain) awardCatch(gain,10);
+    // Update the rival before grow checks contact for all three horizons.
+    if(rivalGain) feedRival(rivalGain);
+    grow(gain,stolen);
   }
 }
 
 function step(dt) {
   if (state === 'paused') return;
   clock += dt;
+  if(state==='revealing') {
+    reveal.time+=dt;
+    if(reveal.time>=reveal.duration) mode('playing');
+    return;
+  }
+  if(state==='ready'||zooming()) {
+    if(state==='ready') galaxy.step(dt);
+    if(!reducedMotion.matches) galaxyTime+=dt;
+    const delta=dt/(reducedMotion.matches ? .35 : 1.65);
+    if(state==='launching') {
+      launchProgress=Math.min(1,launchProgress+delta);
+      if(launchProgress===1) mode('playing');
+    } else if(state==='returning') {
+      launchProgress=Math.max(0,launchProgress-delta);
+      if(launchProgress===0) {
+        reset(true);
+        mode('ready');
+      }
+    }
+    return;
+  }
+  if(supernovas.length) advanceSupernovas(dt);
+  while(scorePops.length && clock-scorePops[0].last>=popLife) scorePops.shift();
   for (const p of sparks) { p.life-=dt; p.x+=p.dx*dt; p.y+=p.dy*dt; }
   sparks = sparks.filter(p=>p.life>0);
   if (state === 'merge') {
     finish = Math.min(1, finish+dt/2.6);
-    if (finish === 1) mode(!survival && mass>core?'won':'lost');
+    if (finish === 1) mode(!survival && !defeatedByRival && mass>core?'won':'lost');
   }
   if (state !== 'playing') return;
   const previousSecond=Math.floor(elapsed);
   elapsed += dt;
   if(survival && Math.floor(elapsed)>previousSecond) {
     award(timeBonus(),modifiers.time);
-    if(!noticeUntil) objective();
   }
   const response = held.size ? boostTime() : 1/14;
   speed += ((held.size ? boost : coast)-speed)*(1-Math.exp(-dt/response));
@@ -579,6 +833,7 @@ function step(dt) {
   perturb(centerBH,dt);
   perturb(player,dt);
   placePair();
+  if(companions.length || rival) positionSystem();
   checkContact();
   if(state!=='playing') return;
   player.motionX=(player.x-oldX)/dt;
@@ -608,6 +863,15 @@ function step(dt) {
       burst(x,y,mint);
       mix?.impact(true);
       grow(0,p.value*45);
+    } else if(rival && hypot(x-rival.x,y-rival.y)<=radius(rival.mass)+size) {
+      matter.splice(j,1);
+      burst(x,y,rivalColor);
+      mix?.impact(true);
+      feedRival(p.value*45);
+      checkRival();
+    } else if(p.tidal && !p.remaining && (p.r<orbit+48 || hypot(x-player.x,y-player.y)<88)) {
+      matter.splice(j,1);
+      fragment(p);
     } else if(p.age>12) matter.splice(j,1);
     if (state !== 'playing') break;
   }
@@ -635,15 +899,19 @@ function resize() {
   cx=W/2; cy=H*(narrow?.488:.455);
   scale=Math.min(W/630,H/(narrow?1020: H<550?920:820));
   canvas.width=backdrop.width=W*ratio; canvas.height=backdrop.height=H*ratio;
-  bg.scale(ratio,ratio);
-  bg.fillStyle='#020e0e'; bg.fillRect(0,0,W,H);
+  paintRadar();
+}
+function paintRadar() {
+  const W=innerWidth,H=innerHeight;
+  bg.setTransform(ratio,0,0,ratio,0,0);
+  bg.fillStyle=survival?'#060b1b':'#020e0e'; bg.fillRect(0,0,W,H);
   bg.translate(cx,cy);
   bg.scale(scale,scale);
   const w=W/scale,h=H/scale;
-  glow(bg,0,0,570,'#09534688');
+  glow(bg,0,0,570,survival?'#383d9088':levels[level].sky);
   for(let i=0;i<2400;i++) {
     bg.globalAlpha=random()*.6;
-    disk(bg,(random()-.5)*w,(random()-.5)*h,random()**4*1.2+.3,'#95ffdd');
+    disk(bg,(random()-.5)*w,(random()-.5)*h,random()**4*1.2+.3,survival?'#bbcaff':'#95ffdd');
   }
   bg.globalAlpha=1;
   for(let i=0;i<w;i+=40) for(const x of i?[i,-i]:[0]) {
@@ -735,10 +1003,11 @@ function comet(p,opacity=1) {
   ctx.globalAlpha=opacity;
   ctx.translate(p.x,p.y);
   ctx.rotate(Math.atan2(p.vy,p.vx));
-  glow(ctx,0,0,size*3.6,'#baffedbb');
+  glow(ctx,0,0,size*3.6,p.tidal?'#ff6723ff':'#baffedbb');
+  if(p.tidal) ring(ctx,0,0,size+5+2*sin(clock*10),'#ffae67',1.7);
   ctx.rotate(PI/4);
   const side = size*Math.SQRT2;
-  ctx.fillStyle='#f3fffb'; ctx.fillRect(-side/2,-side/2,side,side);
+  ctx.fillStyle=p.tidal?'#ffca83':'#f3fffb'; ctx.fillRect(-side/2,-side/2,side,side);
   ctx.restore();
 }
 // Bake the turbulent gas and stellar surface once. The same smooth noise
@@ -818,14 +1087,14 @@ function drawClouds(fade=1) {
 }
 // Bake the granular surface and fine corona rays once, then rotate the
 // texture underneath the animated prominences.
-function makePhotosphere() {
+function makePhotosphere(kind) {
   const image=document.createElement('canvas');
   image.width=image.height=400;
   const c=image.getContext('2d');
   c.translate(200,200);
   for(let i=0;i<1300;i++) {
     const a=random()*tau,r=100+random()**3*75;
-    line(c,97*cos(a),97*sin(a),r*cos(a),r*sin(a),'#ff86301a',random()*2);
+    line(c,97*cos(a),97*sin(a),r*cos(a),r*sin(a),starTypes[kind].color+'1a',random()*2);
   }
   const surface=c.getImageData(100,100,200,200);
   for(let y=0;y<200;y++) for(let x=0;x<200;x++) {
@@ -837,33 +1106,45 @@ function makePhotosphere() {
     const cells=turbulence(u/3,v/3);
     const light=heat*1.55+cells*.64+z*.54-.96;
     const i=4*(y*200+x);
-    surface.data[i]=209+light*112;
-    surface.data[i+1]=49+light*183;
-    surface.data[i+2]=24+light**2*106;
+    const cool=kind==='blue'||kind==='dwarf'||kind==='neutron';
+    surface.data[i]=cool?(kind==='blue'?32:152)+light*148:209+light*112;
+    surface.data[i+1]=cool?120+light*128:kind==='yellow'?145+light*136:49+light*183;
+    surface.data[i+2]=cool?255:24+light**2*106;
     surface.data[i+3]=255;
   }
   c.putImageData(surface,100,100);
-  ring(c,0,0,100,'#ffdd99',2);
+  ring(c,0,0,100,starTypes[kind].color,2);
   return image;
 }
-const photosphere=makePhotosphere();
+const photospheres=Object.fromEntries(Object.keys(starTypes).map(kind=>[kind,makePhotosphere(kind)]));
 function drawStar(s) {
+  const color=s.type?.color??'#ff712c';
+  const margin=s.radius*3.4;
+  if(Math.abs(s.x)>cx/scale+margin || s.y< -cy/scale-margin || s.y>(innerHeight-cy)/scale+margin) return;
   ctx.save();
   ctx.translate(s.x,s.y);
   ctx.rotate(clock*.085);
   ctx.scale(s.radius/100,s.radius/100);
-  glow(ctx,0,0,340,'#ff592b85');
-  glow(ctx,0,0,200,'#ff712cfa');
-  ctx.drawImage(photosphere,-200,-200);
+  glow(ctx,0,0,340,color+'85');
+  glow(ctx,0,0,200,color+'ea');
+  ctx.drawImage(photospheres[s.kind??'giant'],-200,-200);
   ctx.globalCompositeOperation='lighter';
+  if(s.kind==='neutron') {
+    ctx.save();
+    ctx.rotate(-.55);
+    ctx.scale(.68,1);
+    ring(ctx,0,0,167,'#dfcaff',8);
+    line(ctx,-370,0,370,0,'#c39affbb',16);
+    ctx.restore();
+  }
   for(let j=0;j<32;j++) {
     ctx.rotate(2.4);
     const flare=(.5+.5*sin(clock*.93+j*7))**3;
     const height=103+flare*(24+17*sin(j*3.4));
     const sweep=16*sin(clock*.45+j*12);
-    glow(ctx,98,0,15+flare*53,'#ff511d59');
+    glow(ctx,98,0,15+flare*53,color+'59');
     for(let k=0;k<4;k++) {
-      ctx.strokeStyle='#ff762b52';
+      ctx.strokeStyle=color+'52';
       ctx.lineWidth=k===0?3:1;
       ctx.beginPath();
       ctx.moveTo(96,-15+k);
@@ -872,12 +1153,14 @@ function drawStar(s) {
     }
   }
   ctx.restore();
-  if(s.flow>.006) drawPlasma(s);
+  if(s.flow>.006) drawPlasma(s,player,s.flow);
+  if(s.coreFlow>.006) drawPlasma(s,centerBH,s.coreFlow);
+  if(rival && s.rivalFlow>.006) drawPlasma(s,rival,s.rivalFlow);
 }
-function drawPlasma(s) {
-  const dx=player.x-s.x,dy=player.y-s.y;
+function drawPlasma(s,target,flow) {
+  const dx=target.x-s.x,dy=target.y-s.y;
   const length=hypot(dx,dy);
-  const intensity=Math.sqrt(s.flow)*smooth(Math.min(1,length/s.radius));
+  const intensity=Math.sqrt(flow)*smooth(Math.min(1,length/s.radius));
   const base=.56*Math.min(length,s.radius);
   const span=length-base;
   const lift=span*(.68+.035*sin(clock*2));
@@ -892,11 +1175,12 @@ function drawPlasma(s) {
   ctx.globalAlpha=intensity;
   ctx.lineCap='round';
   const source=Math.min(.4,s.radius*.2/span);
-  glow(ctx,base+source*span,height(source),s.radius*1.08,'#ff9737de');
+  const color=s.type?.color??'#ff9737';
+  glow(ctx,base+source*span,height(source),s.radius*1.08,color+'de');
   const gradient=ctx.createLinearGradient(base,0,length,0);
-  gradient.addColorStop(0,'#ff6f2200');
-  gradient.addColorStop(.21,'#ff67297e');
-  gradient.addColorStop(.74,'#ffb75d91');
+  gradient.addColorStop(0,color+'00');
+  gradient.addColorStop(.21,color+'ba');
+  gradient.addColorStop(.74,target===player?'#ffb75d91':target===rival?'#ff365ece':'#54ffbcce');
   gradient.addColorStop(1,'#fffed9');
   ctx.strokeStyle=gradient;
   for(let j=0;j<23;j++) {
@@ -916,8 +1200,48 @@ function drawPlasma(s) {
     const x=base+span*t;
     const y=height(t)+width(t)*sin(i*7+t*3);
     ctx.globalAlpha=intensity*sin(PI*t);
-    disk(ctx,x,y,.6+i%3*.4,'#ffdc86');
+    disk(ctx,x,y,.6+i%3*.4,target===player?'#ffdc86':target===rival?rivalColor:mint);
   }
+  ctx.restore();
+}
+// Stable directions keep the ejecta coherent without consuming gameplay RNG.
+const novaRays=Array.from({length:112},(_,i)=>{
+  const a=i*2.39996, f=.5+.5*sin(i*73.17);
+  return {x:cos(a),y:sin(a),speed:.24+.76*f,width:.7+1.6*f,
+    tint:[rose,violet,cyan,rose][i%4]};
+});
+function drawSupernova(wave) {
+  const age=wave.age, life=age/novaLife, fade=(1-life)**2;
+  const r=shockRadius(age), flash=Math.exp(-age*6);
+  ctx.save();
+  ctx.translate(wave.x,wave.y);
+  ctx.globalCompositeOperation='lighter';
+  ctx.globalAlpha=fade;
+  glow(ctx,0,0,72+r*.63,'#a224ff99');
+  // A thin luminous front follows the very same radius as the impulse.
+  if(age<shockTime) {
+    const strength=1-age/shockTime;
+    ctx.globalAlpha=strength;
+    ring(ctx,0,0,r,'#ff45d94d',12*strength);
+    ring(ctx,0,0,r,'#ffcafa',1.8);
+    ring(ctx,0,0,r*.93,'#9895ff99',1);
+  }
+  const travel=shockRange*(1-Math.exp(-age*3.6));
+  for(const ray of novaRays) {
+    const d=travel*ray.speed, x=d*ray.x, y=d*ray.y;
+    const tail=d*.28*(1-life)**3;
+    ctx.globalAlpha=fade*.52;
+    const size=19+d*.27;
+    ctx.drawImage(ray.tint.mist,x-size,y-size,size*2,size*2);
+    ctx.globalAlpha=fade;
+    line(ctx,x-tail*ray.x,y-tail*ray.y,x,y,ray.tint.color,ray.width);
+    disk(ctx,x,y,ray.width*.85,ray.tint.core);
+  }
+  ctx.globalAlpha=flash;
+  glow(ctx,0,0,112,'#ff47ceff');
+  glow(ctx,0,0,52,'#fffaffff');
+  ctx.scale(1,.055);
+  glow(ctx,0,0,205,'#ffc5fcff');
   ctx.restore();
 }
 function drawNova(n) {
@@ -952,42 +1276,90 @@ function drawNova(n) {
   ctx.restore();
 }
 function drawPair() {
+  if(companions.length || rival) drawSystem();
   if(star) drawStar(star);
   drawMist();
   drawTracks();
+  for(const wave of supernovas) drawSupernova(wave);
   for(const p of matter) comet(p);
+  drawTrail(1);
+  ctx.save();
+  ctx.translate(centerBH.x,centerBH.y);
+  singularity(coreRadius(),mint);
+  ctx.restore();
+  if(rival) drawRival();
+  drawPlayer(player.x,player.y,playerRadius());
+  drawClouds();
+  for(const p of particles) if(p.nova) drawNova(p);
+}
+function drawTrail(opacity) {
   ctx.lineCap='round';
   for(let j=history.length-1;j>0;j--) {
-    ctx.globalAlpha=(1-j/history.length)**2;
+    ctx.globalAlpha=opacity*(1-j/history.length)**2;
     const a=history[j],b=history[j-1];
     line(ctx,a.x,a.y,b.x,b.y,amber,2+ctx.globalAlpha*8);
     line(ctx,a.x*.955,a.y*.955,b.x*.955,b.y*.955,amber);
   }
   ctx.lineCap='butt';
   ctx.globalAlpha=1;
-  ctx.save();
-  ctx.translate(centerBH.x,centerBH.y);
-  singularity(coreRadius(),mint);
-  ctx.restore();
-  const {x,y}=player,pr=playerRadius();
+}
+function drawPlayer(x,y,pr,phase=0,trim=1) {
   ctx.save();
   ctx.translate(x,y);
+  ctx.rotate(phase);
   singularity(pr,amber);
   ctx.restore();
+  ctx.globalAlpha=trim;
   glow(ctx,x,y,pr*2.7,amber+'ad');
   disk(ctx,x,y,pr,'#0b0903');
   ring(ctx,x,y,pr,amber,4);
   ring(ctx,x,y,pr-2,'#fff0ae',1.3);
   for(let j=0;j<4;j++) ring(ctx,x,y,pr+8,amber,1.4,j*PI/2+.14,j*PI/2+1.43);
-  drawClouds();
-  for(const p of particles) if(p.nova) drawNova(p);
+  ctx.globalAlpha=1;
+}
+
+function drawReveal() {
+  const t=reveal.time/reveal.duration;
+  const move=smooth(t), still=reducedMotion.matches;
+  const startZoom=reveal.radius/playerRadius();
+  const zoom=still ? 1 : startZoom**(1-move);
+  const turn=still ? 0 : (reveal.time-reveal.duration)*coast;
+  const a=angle+turn, dx=orbit*cos(a),dy=orbit*sin(a);
+  // Start tracking the remnant, then let the camera settle on the
+  // new barycenter. At the handoff both bodies are moving at coast speed.
+  const x=dx*move,y=dy*move;
+  ctx.setTransform(scale*ratio,0,0,scale*ratio,cx*ratio,cy*ratio);
+  ctx.save();
+  ctx.translate(x-dx*zoom,y-dy*zoom);
+  ctx.scale(zoom,zoom);
+  if(!still) {
+    // Fade in the wider radar on the same axis as the new orbital tracks.
+    ctx.globalAlpha=move;
+    ctx.drawImage(backdrop,-cx/scale,-cy/scale,innerWidth/scale,innerHeight/scale);
+  }
+  ctx.globalAlpha=move;
+  drawTracks();
+  ctx.rotate(turn);
+  drawTrail(move);
+  ctx.restore();
+  ctx.save();
+  ctx.translate(x-separation*zoom*cos(a),y-separation*zoom*sin(a));
+  if(still) ctx.globalAlpha=move;
+  singularity(coreRadius()*zoom,mint,still?move:1);
+  ctx.restore();
+  const pr=still ? reveal.radius+(playerRadius()-reveal.radius)*move : playerRadius()*zoom;
+  drawPlayer(x,y,pr,reveal.phase*(1-move),move);
 }
 
 function drawMerger() {
-  const color=mass>core?amber:mint;
+  for(const wave of supernovas) drawSupernova(wave);
+  const other=defeatedByRival?rival:centerBH;
+  const otherMass=defeatedByRival?rival.mass:core;
+  const otherColor=defeatedByRival?rivalColor:mint;
+  const color=mass>otherMass?amber:otherColor;
   const f=finish, close=smooth(Math.min(1,f/.62));
   const settle=Math.max(0,(f-.62)/.38);
-  const finalRadius=radius(mass+core);
+  const finalRadius=radius(mass+otherMass);
   const remnant=finalRadius*(1+.055*sin(4*PI*settle)*(1-settle)**2);
   const fade=smooth(Math.min(1,f/.13));
   const phase=contactAngle+speed*2.6*f*(1-f/2)+close*1.7;
@@ -1002,11 +1374,16 @@ function drawMerger() {
     ctx.restore();
   }
   ctx.save();
+  const contactOrbit=defeatedByRival?hypot(player.x-other.x,player.y-other.y)*otherMass/(mass+otherMass):orbit;
+  if(defeatedByRival) {
+    ctx.translate((player.x-contactOrbit*cos(contactAngle))*(1-close),
+      (player.y-contactOrbit*sin(contactAngle))*(1-close));
+  }
   ctx.rotate(phase);
   if (close<1) {
-    for(const [body,r,hue] of [[centerBH,coreRadius(),mint],[player,playerRadius(),amber]]) {
+    for(const [distance,r,hue] of [[-contactOrbit*mass/otherMass,radius(otherMass),otherColor],[contactOrbit,playerRadius(),amber]]) {
       ctx.save();
-      ctx.translate((body===player?1:-1)*hypot(body.x,body.y)*(1-close),0);
+      ctx.translate(distance*(1-close),0);
       ctx.globalAlpha=1-close;
       singularity(r,hue,1-close);
       ctx.restore();
@@ -1018,10 +1395,10 @@ function drawMerger() {
   if(close<1) {
     // Two tangent circles become the left and right halves of one horizon.
     // Both halves share endpoints, so the bridge opens without a jump.
-    const seam=(orbit-playerRadius())*(1-close);
+    const seam=(contactOrbit-playerRadius())*(1-close);
     ctx.beginPath();
     for(const side of [1,-1]) {
-      const r=side===1?playerRadius():coreRadius();
+      const r=side===1?playerRadius():radius(otherMass);
       for(let i=0;i<=96;i++) {
         const u=side*PI*(i/96-.5);
         const x=side*(r*(1+cos(2*u))*(1-close)+remnant*cos(u)*close);
@@ -1032,7 +1409,7 @@ function drawMerger() {
     ctx.closePath();
     ctx.fillStyle='#000706'; ctx.fill();
     const rim=ctx.createLinearGradient(seam-12,0,seam+12,0);
-    rim.addColorStop(0,mint); rim.addColorStop(1,amber);
+    rim.addColorStop(0,otherColor); rim.addColorStop(1,amber);
     ctx.lineWidth=3; ctx.strokeStyle=rim; ctx.stroke();
     ctx.globalAlpha=close;
     ctx.strokeStyle=color; ctx.stroke();
@@ -1049,10 +1426,50 @@ function drawMerger() {
   }
   ctx.globalAlpha=1;
 }
+function drawScorePops() {
+  if(!scorePops.length) return;
+  ctx.save();
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.lineJoin='round';
+  ctx.strokeStyle='#04130f';
+  for(const pop of scorePops) {
+    const age=clock-pop.last, rise=age/popLife;
+    const power=Math.min(1,Math.sqrt(pop.points/300));
+    const pulse=Math.max(0,1-age/.18);
+    const size=Math.max(14/scale,17)*(1+.42*power+.12*pulse);
+    const x=pop.x, y=pop.y-size*1.25-42*rise;
+    ctx.globalAlpha=Math.min(1,(clock-pop.born+.02)*14,2*(1-rise));
+    ctx.font=`${size}px Display, sans-serif`;
+    ctx.lineWidth=size*.26;
+    const text='+'+formatScore(pop.points);
+    ctx.strokeText(text,x,y);
+    ctx.fillStyle=pulse>.5?'#fff8d6':amber;
+    ctx.shadowColor=amber;
+    ctx.shadowBlur=ratio*(3+6*power);
+    ctx.fillText(text,x,y);
+    ctx.shadowBlur=0;
+  }
+  ctx.restore();
+}
+const galaxy=createGalaxy();
 function draw() {
+  if(state==='ready') {
+    galaxy.draw(galaxyTime,0);
+    return;
+  }
+  if(zooming() && launchProgress<=.44) {
+    galaxy.draw(galaxyTime,launchProgress,reducedMotion.matches);
+    return;
+  }
   ctx.setTransform(1,0,0,1,0,0);
   ctx.drawImage(backdrop,0,0);
+  if(state==='revealing') return drawReveal();
   ctx.setTransform(scale*ratio,0,0,scale*ratio,cx*ratio,cy*ratio);
+  if(zooming()&&!reducedMotion.matches) {
+    const zoom=.2+.8*smooth((launchProgress-.44)/.56);
+    ctx.scale(zoom,zoom);
+  }
   if(finish===0) drawPair();
   else drawMerger();
   for(const p of sparks) {
@@ -1060,13 +1477,15 @@ function draw() {
     line(ctx,p.x,p.y,p.x+p.dx*.045,p.y+p.dy*.045,p.color,2);
   }
   ctx.globalAlpha=1;
+  drawScorePops();
+  if(zooming()) galaxy.draw(galaxyTime,launchProgress,reducedMotion.matches);
 }
 reset(true); mode('ready'); resize();
 let last=performance.now(), accumulator=0, second=-1;
 function frame(now) {
   accumulator+=Math.min(.1,(now-last)/1000); last=now;
   while(accumulator>=1/120) { step(1/120); accumulator-=1/120; }
-  mix?.update(mass,core,separation-playerRadius()-coreRadius());
+  mix?.update(mass,core,separation-playerRadius()-coreRadius(),angle);
   if(second!==Math.floor(elapsed)) {
     second=Math.floor(elapsed);
     document.querySelector('time').textContent='T+ '+clockText(second);

@@ -1,7 +1,95 @@
 'use strict';
 
+// Public-domain themes, arranged for the orbit. Each melody bar is a
+// sequence of MIDI pitch / duration pairs. Zero pitch is a rest.
+const westernChords={
+  a:[33,52,57,60,64], G:[31,50,55,59,62], E:[28,52,56,59,64],
+  F:[29,53,57,60,65], C:[36,52,55,60,64], d:[38,50,53,57,62],
+  D:[26,50,54,57,62], e:[28,52,55,59,64], B:[35,51,54,59,63],
+  A:[33,52,57,61,64], b:[35,54,59,62,66]
+};
+const classics=[
+  {
+    title:'Greensleeves', sound:'Whistle · galloping guitar', key:33,
+    bpm:88, steps:12, beat:3,
+    form:['theme','answer','ride','break','duet','finale'],
+    changes:'aGaEaGaa',
+    theme:[
+      [72,4,74,2,76,3,77,1,76,2],[74,4,71,2,67,3,69,1,71,2],
+      [72,4,69,2,69,3,68,1,69,2],[71,4,68,2,64,4,69,2],
+      [72,4,74,2,76,3,77,1,76,2],[74,4,71,2,67,3,69,1,71,2],
+      [72,3,71,1,69,2,68,3,66,1,68,2],[69,10,71,2]
+    ],
+    answerChords:'CGaECGaa',
+    answer:[
+      [79,6,79,3,78,1,76,2],[74,4,71,2,67,3,69,1,71,2],
+      [72,4,69,2,69,3,68,1,69,2],[71,4,68,2,64,6],
+      [79,6,79,3,78,1,76,2],[74,4,71,2,67,3,69,1,71,2],
+      [72,3,71,1,69,2,68,3,66,1,68,2],[69,12]
+    ]
+  },
+  {
+    title:'Mountain King', sound:'Grieg · strings & electric guitar', key:28,
+    bpm:116, steps:16, chase:true,
+    form:['theme','ride','answer','duet','break','ride','answer','finale'],
+    changes:'eAeBeAee',
+    theme:[
+      [64,2,66,2,67,2,69,2,71,2,67,2,71,4],[70,2,66,2,70,4,69,2,65,2,69,4],
+      [64,2,66,2,67,2,69,2,71,2,67,2,71,2,76,2],[75,2,71,2,67,2,71,2,75,8]
+    ],
+    answerChords:'GDaBeCGD',
+    answer:[
+      [79,3,78,1,76,2,74,2,71,4,74,4],[78,2,74,2,69,4,74,2,76,2,78,4],
+      [76,4,72,2,69,2,72,4,76,4],[75,2,71,2,66,4,71,4,75,4],
+      [76,6,71,2,67,4,71,4],[72,4,67,2,64,2,67,4,72,4],
+      [71,2,74,2,79,4,78,2,76,2,74,4],[69,4,74,4,66,6,0,2]
+    ]
+  },
+  {
+    title:'Blue Danube', sound:'Strauss · orbital waltz', key:38,
+    bpm:120, steps:12, waltz:true,
+    form:['theme','duet','ride','answer','break','theme','answer','ride','duet','break','answer','finale'],
+    changes:'DDDDAAAA',
+    theme:[
+      [62,4,66,4,69,4],[81,6,81,2,0,4],[78,4,78,4,0,4],[62,4,66,4,69,4],
+      [81,6,81,2,0,4],[79,4,79,4,0,4],[61,4,64,4,69,4],[76,6,74,6]
+    ],
+    answerChords:'GDADeAGD',
+    answer:[
+      [71,4,74,4,79,4],[78,8,74,4],[73,4,76,4,81,4],[78,8,74,4],
+      [76,6,74,2,71,4],[69,4,73,4,76,4],[79,4,78,4,76,4],[74,12]
+    ]
+  },
+  {
+    title:'New World Largo', sound:'Dvořák · slide guitar & whistle', key:36,
+    bpm:78, steps:16, slide:true,
+    form:['theme','duet','answer','break','ride','finale'],
+    changes:'CGFCCGFC',
+    theme:[
+      [76,3,79,1,79,4,76,3,74,1,72,4],[74,3,76,1,79,3,76,1,74,8],
+      [76,3,79,1,79,4,76,3,74,1,72,4],[74,3,76,1,74,3,72,1,72,8]
+    ],
+    answerChords:'aFeaFdGC',
+    answer:[
+      [69,6,72,2,76,4,79,4],[77,8,76,4,72,4],[71,6,74,2,76,8],[72,8,69,8],
+      [69,4,72,4,77,6,76,2],[74,6,69,2,65,8],[67,4,71,4,74,4,79,4],[76,8,72,8]
+    ]
+  }
+];
+
+const suites=[
+  {title:'Danse Macabre', sound:'Saint-Saëns · Ghost waltz', key:31,
+    bpm:128, steps:12, bars:96, score:danseMacabre},
+  {title:'Moonlight Sonata', sound:'Beethoven · Lunar noir', key:37,
+    bpm:62, steps:12, beat:3, bars:36, score:moonlight, level:.68},
+  {title:'Mars', sound:'Holst · Brass & war drums', key:31,
+    bpm:116, steps:20, bars:56, score:mars, level:1.42}
+];
+
 // Bass root, then the pad voicing, in MIDI notes. Each row lasts one bar.
 const soundtrack = [
+  ...suites,
+  ...classics,
   {
     title:'Afterglow', bpm:84, key:38, sound:'Warm synth · electric piano', bridge:'piano',
     chords:[
@@ -65,6 +153,9 @@ const soundtrack = [
 ];
 
 const hz = note => 440*2**((note-69)/12);
+const stepSeconds = song => 60/song.bpm/(song.beat??4);
+const trackSteps = song => (song.steps??16)*(song.bars??(song.form ? song.form.length*8 : 16));
+const trackDuration = song => trackSteps(song)*stepSeconds(song);
 
 function instruments(ac) {
   const noise=ac.createBuffer(1,ac.sampleRate*3,ac.sampleRate);
@@ -131,7 +222,25 @@ function instruments(ac) {
   };
   function play(out,t,instrument,note,level,duration,pan=0) {
     const pitch=hz(note);
-    if(instrument==='piano') {
+    if(instrument==='whistle') {
+      const tone=source('sine',pitch), vibrato=source('sine',5.1);
+      const env=gain(out,0), bend=gain(tone.detune,0);
+      bend.gain.setValueAtTime(0,t);
+      bend.gain.linearRampToValueAtTime(15,t+Math.min(.24,duration));
+      vibrato.connect(bend);
+      tone.frequency.setValueAtTime(pitch*.962,t);
+      tone.frequency.exponentialRampToValueAtTime(pitch,t+.055);
+      env.gain.setValueAtTime(0,t);
+      env.gain.linearRampToValueAtTime(level,t+Math.min(.09,duration*.4));
+      env.gain.linearRampToValueAtTime(level*.73,t+duration*.72);
+      env.gain.linearRampToValueAtTime(0,t+duration);
+      tone.connect(env);
+      for(const osc of [tone,vibrato]) {
+        osc.start(t);
+        osc.stop(t+duration+.01);
+      }
+      voice(out,t,'noise',0,level*.19,duration,.025,2600);
+    } else if(instrument==='piano') {
       // A decaying FM strike gives the keys a bright tine and a mellow tail.
       const carrier=source('sine',pitch),modulator=source('sine',pitch*2.003);
       const depth=gain(carrier.frequency,0),env=gain(out,0);
@@ -165,7 +274,8 @@ function createGameAudio(ac,advance) {
   const kit=instruments(ac), {voice,gain,source,filter}=kit;
   const master=gain(ac.destination,0);
   const music=gain(master,0), effects=gain(master,0);
-  let stopTrack, current=-1, playing=false, beatAt=0, last=0;
+  let player, current=-1, playing=false, beatAt=0, last=0;
+  const orbit={pressure:0,angle:0,preview:true};
 
   // Continuous voices: grains feed an envelope, never individual notes.
   function well(enemy) {
@@ -189,11 +299,10 @@ function createGameAudio(ac,advance) {
       w.stream.gain.setTargetAtTime(0,ac.currentTime,.045);
     }
   }
-  function track(index) {
-    if(index===current) return;
-    stopTrack?.();
+  function track(index,offset=0) {
+    player?.stop();
     current=index;
-    stopTrack=index<0 ? null : playTrack(ac,kit,music,index,advance);
+    player=index<0 ? null : playTrack(ac,kit,music,index,advance,orbit,offset);
   }
   function impact(enemy) {
     const t=ac.currentTime;
@@ -201,10 +310,19 @@ function createGameAudio(ac,advance) {
     voice(effects,t,'triangle',enemy?146:221,.084,.41,.018,460,0,enemy?59:118);
     voice(effects,t,'noise',0,.22,.33,.016,enemy?230:560);
   }
-  function update(playerMass,coreMass,gap) {
+  function supernova() {
+    const t=ac.currentTime;
+    voice(effects,t,'sine',146,.36,1.14,.018,0,0,31);
+    voice(effects,t,'noise',0,.33,1.25,.044,740);
+    voice(effects,t,'triangle',1175,.085,.95,.009,2400,-.48,587);
+    voice(effects,t+.045,'sine',1760,.072,1.36,.024,0,.48,880);
+  }
+  function update(playerMass,coreMass,gap,angle) {
     const now=ac.currentTime,dt=now-last;
     if(!playing || dt<.027) return;
     last=now;
+    orbit.angle=angle;
+    orbit.pressure=Math.max(0,Math.min(1,1-gap/210));
     const root=hz(soundtrack[Math.max(0,current)].key+12);
     for(const w of [you,core]) {
       const enemy=w===core;
@@ -226,13 +344,13 @@ function createGameAudio(ac,advance) {
   }
   function mode(state) {
     playing=state==='playing';
+    if(state!=='paused') orbit.preview=!playing;
     quiet();
     if(playing) {
       last=ac.currentTime;
       beatAt=last;
     }
     if(state==='merge') {
-      track(-1);
       const t=ac.currentTime;
       voice(effects,t,'sine',54,.21,1.53,1.38,0,0,440);
       voice(effects,t,'sine',81,.065,1.5,1.35,0,0,660);
@@ -241,7 +359,8 @@ function createGameAudio(ac,advance) {
     }
   }
   return {
-    track,mode,update,impact,
+    track,mode,update,impact,supernova,
+    position:()=>player?.position()??0,
     feed(caught,missed) { you.density+=caught; core.density+=missed; },
     mix(masterGain,musicGain,effectsGain) {
       master.gain.setTargetAtTime(masterGain,ac.currentTime,.025);
@@ -251,13 +370,222 @@ function createGameAudio(ac,advance) {
   };
 }
 
+// Eight-bar sections choose the melody and instrumentation. Sample the
+// orbit on musical subdivisions so flybys never move a beat off the grid.
+function westernScore(ac,kit,song,bus,keys,pads,orbit) {
+  const {gain,filter,play,voice}=kit;
+  const step=stepSeconds(song), half=song.steps/2;
+  const amp=ac.createWaveShaper();
+  amp.curve=Float32Array.from({length:1025},(_,i)=>Math.tanh(4*(i/512-1)));
+  amp.connect(filter(gain(bus,.056),'lowpass',1650));
+  const picking=[1,3,2,4], climbing=[1,2,3,4];
+  return (bar,s,t)=>{
+    const section=Math.floor(bar/8)%song.form.length, part=song.form[section];
+    const j=bar%8, answer=part==='answer'||part==='duet'&&song.beat===3;
+    const chords=answer?song.answerChords:song.changes;
+    const chord=westernChords[chords[j]];
+    const pressure=orbit.preview ? .15+.85*section/(song.form.length-1) : orbit.pressure;
+    const drive=Math.max(pressure,part==='finale'?.65:part==='ride'?.38:.08);
+    const quiet=part==='break'&&pressure<.78;
+    const beat=song.waltz?4:half;
+    const accent=song.waltz ? 1+.32*Math.cos(orbit.angle) : 1;
+    const root=chord[0];
+    if(s%beat===0) {
+      if(!s || !song.waltz) {
+        play(bus,t,'guitar',root+(s?7:0),.178,step*(beat+3));
+      } else {
+        // Waltz afterbeats swell as the amber hole crosses the right spoke.
+        for(const note of chord.slice(2)) play(keys,t,'guitar',note,.044*accent,step*4);
+      }
+      if(!quiet && (!s || !song.waltz || drive>.6)) {
+        voice(bus,t,'sine',118,.105+.156*drive,.38,.006,0,0,44);
+      }
+      if(!s && (drive>.21 || part==='duet' || quiet)) {
+        for(const note of chord.slice(1)) play(pads,t,'strings',note,.016+.021*drive,step*song.steps*1.4);
+      }
+    }
+    if(s%2===0) {
+      const order=part==='ride'||section%2 ? climbing : picking;
+      const note=chord[order[(s/2)%4]];
+      play(keys,t,quiet?'harp':'guitar',note+(quiet?12:0),.062*accent,step*5,s%4?.46:-.46);
+      if(!quiet && drive>.28) voice(bus,t,'noise',0,.037*drive,.13,.004,6500,-.3);
+    }
+    if(!quiet && s%half===Math.floor(half/2) && !song.waltz) {
+      voice(bus,t,'triangle',435,.052,.11,.004,1300,.26,230);
+      if(drive>.2) voice(bus,t,'noise',0,.13*drive,.24,.003,2200,.14);
+    }
+    if(!quiet && j%4===3 && s>=song.steps-3) {
+      voice(bus,t,'sine',194,.11*drive,.31,.006,0,.24,87);
+    }
+    if(part==='ride'||quiet) {
+      // Leave space for an instrumental solo between statements of the tune.
+      if(s===0 || s===half || s===half+2) {
+        const note=chord[s===0?3:s===half?4:2]+12;
+        play(keys,t,quiet?'bell':'marimba',note,.076,step*(quiet?12:6),.23);
+      }
+      if(quiet || j<4) return;
+    }
+    const phrase=answer?song.answer:song.theme;
+    const notes=song.chase&&!answer&&j===7 ? [76,2,71,2,67,2,71,2,76,8] : phrase[j%phrase.length];
+    let onset=0;
+    for(let i=0;i<notes.length;i+=2) {
+      const n=notes[i], length=notes[i+1];
+      if(s===onset && n) {
+        const d=length*step;
+        const pluck=(song.chase&&drive<.46 || song.slide&&section===0 || part==='ride');
+        if(!pluck) play(keys,t,'whistle',n,.087,d*.96);
+        if(pluck || part==='duet' || drive>.48) {
+          const pitch=n-(pluck&&!song.chase?0:12);
+          play(keys,t,'guitar',pitch,pluck?.131:.08,d*1.6,-.23);
+          if(song.slide) voice(keys,t,'triangle',hz(pitch)*.94,.052,d,.035,1250,.22,hz(pitch));
+        }
+        if(pressure>.52) {
+          voice(amp,t,'sawtooth',hz(n-12),.44*(pressure-.52),d*1.35,.009,1800);
+          voice(amp,t,'triangle',hz(n-5),.28*(pressure-.52),d*1.2,.012);
+        }
+        break;
+      }
+      onset+=length;
+    }
+  };
+}
+
+// The waltz alternates a chromatic fiddle call with a whistled answer.
+function danseMacabre({play,voice,bus,keys,pads,step}) {
+  const chords=[
+    [31,50,55,58],[31,50,55,58],[26,50,54,57],[26,48,54,57],
+    [31,50,55,58],[27,51,55,58],[26,48,54,57],[31,50,55,58]
+  ];
+  const call=[
+    [74,2,79,2,82,3,81,1,79,4],[78,2,79,2,81,2,82,2,79,4],
+    [78,2,81,2,84,3,82,1,81,4],[75,4,69,4,74,4],
+    [74,1,75,1,74,2,70,2,67,6],[74,1,75,1,74,2,69,2,66,6],
+    [74,1,75,1,74,2,69,2,66,2,69,2,72,2],[70,4,67,8]
+  ];
+  const answer=[
+    [67,4,70,4,74,4],[79,6,77,2,75,2,74,2],[72,4,69,4,66,4],[69,8,74,4],
+    [70,6,69,2,67,4],[63,4,67,4,70,4],[69,2,72,2,75,4,78,4],[79,12]
+  ];
+  return (bar,s,t)=>{
+    const part=Math.floor(bar/8), j=bar%8, chord=chords[j];
+    const sparse=part===6||bar<4, full=part===4||part>=9;
+    if(sparse && s%4===0) play(keys,t,'bell',62,.088,step*16,.24);
+    if(!s && sparse && j>=2) {
+      for(const n of [69,75]) play(pads,t,'strings',n,.041,step*15);
+    }
+    if(bar<2) return;
+    if(!s) {
+      play(bus,t,'guitar',chord[0],.21,step*11);
+      if(!sparse) voice(bus,t,'sine',115,.19,.36,.007,0,0,43);
+      if(full) for(const n of chord.slice(1)) play(pads,t,'strings',n,.032,step*16);
+    } else if(s%4===0) {
+      for(const n of chord.slice(1)) play(keys,t,'guitar',n,.061,step*5,-.24);
+      voice(bus,t,'triangle',610,.068,.11,.003,1350,.36,260);
+    }
+    if(sparse) return;
+    if(s%4===2) voice(bus,t,'noise',0,.032,.15,.007,5600,-.38);
+    if(full && s===10) voice(bus,t,'sine',173,.13,.36,.006,0,.31,86);
+    const phrase=([2,5,7,10].includes(part)?answer:call)[j];
+    for(let i=0,start=0;i<phrase.length;i+=2) {
+      const n=phrase[i], length=phrase[i+1];
+      if(start===s) {
+        play(keys,t,part===3||part===8?'marimba':'guitar',n-12,.115,length*step*1.7,-.27);
+        if(part===0||part===3||full) play(bus,t,'strings',n,.056,length*step*1.35);
+        if(part>0&&part!==3) play(keys,t,'whistle',n,.082,length*step);
+      }
+      start+=length;
+    }
+  };
+}
+
+// Four triplets per bar. Change the bass and voicing underneath the
+// repeated figure, then trade the upper line between slide and whistle.
+function moonlight({play,voice,bus,keys,pads,step}) {
+  const opening=[
+    [[37,56,61,64]],[[35,56,61,64]],[[33,57,61,64],[30,57,62,66]],
+    [[32,56,60,66],[32,56,60,63]]
+  ];
+  const verse=[
+    [[37,56,61,64]],[[35,56,61,64]],[[33,57,61,64]],[[32,56,60,63]],
+    [[30,54,57,61]],[[35,54,59,63]],[[28,52,56,59]],[[32,56,60,63]]
+  ];
+  const bridge=[
+    [[33,57,61,64]],[[28,56,59,64]],[[30,54,57,61]],[[37,56,61,64]],
+    [[26,54,57,62]],[[30,54,57,61]],[[32,56,61,66]],[[32,56,60,63]]
+  ];
+  const melody=[[68,68,68,68],[69,68,66,64],[64,61,64,69],[68,66,63,60],
+    [61,66,69,73],[71,66,63,59],[64,68,71,76],[75,72,68,63]];
+  return (bar,s,t)=>{
+    const part=Math.floor((bar-4)/8), j=(bar+4)%8;
+    const row=bar<4?opening[bar]:(part===1||part===2?bridge:verse)[j];
+    const span=12/row.length, chord=row[Math.floor(s/span)];
+    const note=chord[1+s%3];
+    if(s%span===0) {
+      voice(bus,t,'sine',hz(chord[0]),.151,span*step*1.55,.09);
+      play(bus,t,'piano',chord[0],.111,span*step*1.58);
+      for(const n of chord.slice(1)) play(pads,t,'strings',n,.022,span*step*1.31);
+    }
+    play(keys,t,part===2?'harp':'piano',note,.093,step*7,(s%3-1)*.4);
+    if(bar>=2&&part!==2) play(bus,t,'guitar',note+12,.029,step*4,.39);
+    if(bar===3&&s===9) play(keys,t,'guitar',68,.125,step*7);
+    if(bar<4) return;
+    if(part!==2 && s%6===0) voice(bus,t,'sine',97,.109,.44,.016,0,0,45);
+    if(s%3!==0) return;
+    const n=part===1 ? chord[1+(s/3+j)%3]+12 : melody[j][s/3];
+    if(part===2) {
+      if(s===0||s===6) play(keys,t,'bell',n,.064,step*12);
+    } else {
+      play(keys,t,'whistle',n,.071,step*3);
+      voice(keys,t,'triangle',hz(n)*.947,.086,step*4,.053,1300,-.31,hz(n));
+      if(part===3) play(bus,t,'strings',n-12,.04,step*5);
+    }
+  };
+}
+
+function mars({play,voice,bus,keys,pads,step}) {
+  const roots=[31,31,31,31,30,30,31,31,25,31,29,29,32,31,26,31];
+  const brass=[43,43,50,49,42,48,43,50,49,43,48,53,51,50,45,43];
+  return (bar,s,t)=>{
+    const part=Math.floor(bar/8), j=bar%16, root=roots[j], n=brass[j];
+    const heavy=part===2||part>=5, sparse=part===3;
+    // Holst's 5/4 ostinato starts with three equally spaced strokes.
+    if(s===0||s===4||s===8||s===12||s===14||s===16) {
+      for(let i=0;i<(s===0?3:1);i++) {
+        const at=t+i*4*step/3, v=(i||s===14) ? .096 : .142;
+        play(bus,at,'guitar',root+12,v,step*2,-.34);
+        if(!sparse) {
+          voice(bus,at,'sawtooth',hz(root),v,step*2,.008,380);
+          if(bar>=2) voice(bus,at,'sine',155,v,step*2,.008,0,.3,67);
+        }
+        if(heavy) play(pads,at,'strings',root+19,.052,step*1.9);
+      }
+    }
+    if(!s&&bar) {
+      for(const detune of [.994,1.006]) {
+        voice(pads,t,'sawtooth',hz(n)*detune,.093,step*27,step*4,0,detune<1?-.5:.5);
+      }
+      play(bus,t,'strings',n+12,.047,step*24);
+      if(heavy) play(bus,t,'strings',n+19,.045,step*23);
+    }
+    if(sparse||part===4) {
+      if(s===0||s===8||s===14) play(keys,t,'bell',root+36+(s===8?7:0),.069,step*12);
+    } else if(bar>=4) {
+      if(s%8===0) voice(bus,t,'sine',136,.252,.48,.008,0,0,40);
+      if(s===4||s===12) voice(bus,t,'noise',0,heavy?.173:.095,.32,.005,1850);
+      if(s%2===0) voice(bus,t,'noise',0,.033,.15,.004,5800,-.29);
+    }
+    if(part===6 && s%4===0) play(bus,t,'strings',n+24,.048,step*6);
+  };
+}
+
 // Schedule against the audio clock, independently of the canvas frame rate.
-function playTrack(ac,kit,out,index,advance) {
-  const song=soundtrack[index], step=15/song.bpm;
+function playTrack(ac,kit,out,index,advance,orbit,offset=0) {
+  const song=soundtrack[index], step=stepSeconds(song);
   const {gain,filter,voice,play}=kit;
   const steps=song.steps??16;
+  const length=trackSteps(song);
   const bus=gain(out,0);
-  bus.gain.setTargetAtTime(1,ac.currentTime,.09);
+  bus.gain.setTargetAtTime(song.level??1,ac.currentTime,.09);
   const keys=gain(bus,1);
   const delay=ac.createDelay(2);
   delay.delayTime.value=(song.arrangement==='ambient'?4:3)*step;
@@ -265,8 +593,12 @@ function playTrack(ac,kit,out,index,advance) {
   keys.connect(delay);
   delay.connect(gain(echo,song.arrangement==='lounge'?.16:.32));
   echo.connect(gain(delay,.75));
-  const pads=filter(bus,'lowpass',[780,1060,540][index]??850);
-  let position=0, next=ac.currentTime+.03;
+  const synth=index-classics.length-suites.length;
+  const pads=filter(bus,'lowpass',[780,1060,540][synth]??850);
+  const score=song.score?.({play,voice,bus,keys,pads,step}) ??
+    (song.form && westernScore(ac,kit,song,bus,keys,pads,orbit));
+  let position=Math.min(length-1,Math.floor(offset/step));
+  const start=ac.currentTime+.03-position*step;
 
   function acoustic(bar,s,t,chord) {
     const ambient=song.arrangement==='ambient',coast=song.arrangement==='coast';
@@ -328,9 +660,11 @@ function playTrack(ac,kit,out,index,advance) {
     }
   }
   function tick(n,t) {
-    const bar=Math.floor(n/steps), s=n%steps, chord=song.chords[bar%8];
+    const bar=Math.floor(n/steps), s=n%steps;
+    if(score) return score(bar,s,t);
+    const chord=song.chords[bar%8];
     if(song.arrangement) return acoustic(bar,s,t,chord);
-    const spacious=index===2, driving=index===1;
+    const spacious=synth===2, driving=synth===1;
     const breakBar=bar%16===11;
     if(s===0) {
       for(const note of chord.slice(1)) {
@@ -376,18 +710,25 @@ function playTrack(ac,kit,out,index,advance) {
     }
   }
   function schedule() {
-    while(next<ac.currentTime+.16) {
-      if(position && position%(steps*16)===0 && advance?.()) return;
-      if(next>=ac.currentTime-.02) tick(position,next);
+    const now=ac.currentTime;
+    if(now>=start+length*step) {
+      advance();
+      return;
+    }
+    while(position<length && start+position*step<now+.16) {
+      const next=start+position*step;
+      if(next>=now-.02) tick(position,next);
       position++;
-      next+=step;
     }
   }
   schedule();
   const timer=setInterval(schedule,45);
-  return () => {
-    clearInterval(timer);
-    bus.gain.setTargetAtTime(0,ac.currentTime,.055);
-    setTimeout(()=>{bus.disconnect();delay.disconnect();},450);
+  return {
+    position:()=>Math.max(0,Math.min(length*step,ac.currentTime-start)),
+    stop() {
+      clearInterval(timer);
+      bus.gain.setTargetAtTime(0,ac.currentTime,.055);
+      setTimeout(()=>{bus.disconnect();delay.disconnect();},450);
+    }
   };
 }

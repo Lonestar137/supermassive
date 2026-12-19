@@ -5,13 +5,16 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#020e0d">
   <title>Supermassive</title>
-  <link rel="stylesheet" href="style.css">
-  <script defer src="audio.js"></script>
-  <script defer src="progress.js"></script>
-  <script defer src="game.js"></script>
+  <link rel="stylesheet" href="style.css?v=ascent-5">
+  <script defer src="audio.js?v=galaxy-1"></script>
+  <script defer src="progress.js?v=galaxy-4"></script>
+  <script defer src="galaxy.js?v=galaxy-6"></script>
+  <script defer src="campaign.js?v=ascent-5"></script>
+  <script defer src="game.js?v=ascent-5"></script>
 </head>
-<body>
+<body data-state="ready">
   <canvas aria-label="Orbital radar. Catch the white comets with your amber black hole."></canvas>
+  <button id="menuNova" hidden aria-label="Catch supernova for 1 Flux"></button>
   <header>
     <h1><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="13"/><ellipse cx="22" cy="22" rx="22" ry="7" transform="rotate(-35 22 22)"/><circle fill="currentColor" cx="35" cy="12" r="3"/></svg>Supermassive</h1>
     <nav>
@@ -21,20 +24,29 @@
       <button id="pause" aria-label="Pause" title="Pause (P)" disabled><svg viewBox="0 0 24 24"><path id="symbol" stroke-width="3.5" d="M8 5v14M16 5v14"/></svg></button>
     </nav>
     <aside id="mixer" aria-label="Audio mixer" hidden>
+      <div id="deck">
+        <div class="deckRow"><span id="playState">Soundtrack</span><span id="trackNumber"></span></div>
+        <select id="tracks" aria-label="Select song"></select>
+        <div class="deckRow" id="trackInfo"><span id="instrument"></span><span id="tempo"></span></div>
+        <input type="range" id="seek" min="0" step="0.1" value="0" aria-label="Song position">
+        <div class="deckRow"><span id="playTime">00:00</span><span id="duration"></span></div>
+        <div id="transport">
+          <button id="previousTrack" aria-label="Previous song" title="Previous song"><svg viewBox="0 0 24 24"><path d="M5 5v14M19 5 8 12l11 7Z"/></svg></button>
+          <button id="playTrack" aria-label="Play music" title="Play music"><svg viewBox="0 0 24 24"><path id="playIcon" fill="currentColor" d="M6 4v16l13-8Z"/></svg></button>
+          <button id="stopTrack" aria-label="Stop music" title="Stop music"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" fill="currentColor"/></svg></button>
+          <button id="nextTrack" aria-label="Next song" title="Next song"><svg viewBox="0 0 24 24"><path d="M19 5v14M5 5l11 7-11 7Z"/></svg></button>
+          <button id="repeatTrack" aria-label="Repeat song" aria-pressed="false" title="Repeat song"><svg viewBox="0 0 24 24"><path d="M3 11V9q0-3 3-3h14m-4-4 4 4-4 4M21 13v2q0 3-3 3H4m4 4-4-4 4-4"/></svg></button>
+        </div>
+      </div>
       <div>Volume</div>
       <div id="volumes">
         <label>Master <input id="masterGain" type="range" min="0" max="100" value="40"><span>40%</span></label>
         <label>Music <input id="musicGain" type="range" min="0" max="100" value="63"><span>63%</span></label>
         <label>Effects <input id="effectsGain" type="range" min="0" max="100" value="9"><span>9%</span></label>
       </div>
-      <label>Rotate tracks <input id="rotateTracks" type="checkbox" checked></label>
-      <div id="tracks"></div>
     </aside>
   </header>
-  <div id="modes" role="group" aria-label="Game mode">
-    <button id="campaign" aria-pressed="true">Campaign</button>
-    <button id="survival" aria-pressed="false">Survival</button>
-  </div>
+  <div id="systemName"></div>
   <div id="scoreboard">
     <div>Score <span id="multiplier">1.00×</span></div>
     <strong id="points">0</strong>
@@ -45,21 +57,31 @@
     <div class="meter core">CORE MASS<strong id="enemy">24</strong><div><i id="cp"></i></div></div>
   </main>
   <section>
+    <div id="modes" role="group" aria-label="Game mode">
+      <button id="campaign" aria-pressed="true">
+        <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="12"/><ellipse cx="20" cy="20" rx="20" ry="6" transform="rotate(-35 20 20)"/><circle cx="29" cy="10" r="2.5" fill="currentColor"/></svg>
+        <span>Campaign <small>Eat or be eaten</small></span>
+      </button>
+      <button id="survival" aria-pressed="false">
+        <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 20C15 13 13 11 9 11a9 9 0 0 0 0 18c7 0 13-18 22-18a9 9 0 0 1 0 18c-4 0-7-3-11-9Z"/></svg>
+        <span>Survival <small>Chase the high score</small></span>
+      </button>
+    </div>
     <div id="plasma" hidden></div>
     <div id="message" role="status"></div>
     <div id="results" hidden></div>
     <button id="reward" hidden></button>
     <button id="start"><svg viewBox="0 0 16 16"><path fill="currentColor" d="M3 1l11 7L3 15z"/></svg><span>Start orbit</span></button>
+    <button id="menu" hidden>Back to menu</button>
     <div id="hint">Hold to accelerate <b>·</b> Release to coast</div>
   </section>
   <footer>
-    <div><select id="level" aria-label="Choose level">
-      <option>Level 1 / 5</option><option>Level 2 / 5</option><option>Level 3 / 5</option>
-      <option>Level 4 / 5</option><option>Level 5 / 5</option>
-    </select><span id="endless" hidden>Survival</span>
+    <div><select id="level" aria-label="Choose level"></select><span id="endless" hidden>Survival</span>
       <button id="upgrades" aria-haspopup="dialog" title="Upgrades (U)">Upgrades <span>◆ <span id="balance">0</span></span></button>
       <span id="status">System ready</span></div>
-    <time>T+ 00:00</time>
+    <span id="menuInfo"><span id="menuRecord"></span>
+      <a href="LICENSE.txt" target="_blank" rel="noopener" aria-label="Playtest license">License</a>
+    </span><time>T+ 00:00</time>
   </footer>
   <dialog id="shop" aria-labelledby="shopTitle">
     <div class="shopHead">

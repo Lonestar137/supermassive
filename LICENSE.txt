@@ -1,0 +1,30 @@
+Supermassive — Public Playtest License
+Copyright © 2026 Garrett Jones. All rights reserved.
+
+You may play Supermassive for free for personal, noncommercial purposes
+on the official site while this playtest is available:
+https://lonestar137.github.io/supermassive/
+
+You may share the official link, discuss the game, and share your own
+screenshots and gameplay clips for noncommercial purposes. Your browser
+may download and cache the files needed to play.
+
+This is a limited, nonexclusive, nontransferable license. Public access
+to the repository does not make the game open source. Except as permitted
+above, you need prior written permission from the copyright holder to
+copy, modify, distribute, rehost, sublicense, sell, or commercially use
+the game or its original code, artwork, music, or other content.
+
+The copyright holder may end the playtest or release future versions
+under different terms. Playtest access does not include a license to
+future paid releases.
+
+These terms do not restrict rights granted by applicable law or by
+GitHub's Terms of Service for public repositories. Public-domain material,
+including underlying musical compositions, remains in the public domain.
+The bundled Orbitron and IBM Plex Mono fonts are separately licensed
+under the SIL Open Font License; see orbitron-LICENSE and
+ibm-plex-mono-LICENSE.
+
+The playtest is provided as is, without warranties of any kind, to the
+extent permitted by law.

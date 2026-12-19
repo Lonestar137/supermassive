@@ -15,6 +15,8 @@ function loadSetting(name) {
 const progress = (() => {
   const key='supermassive.progress.v1';
   const prices=[40,65,95,135,185];
+  const massPerFlux=750, pointsPerFlux=1200, completionFlux=6;
+  const winFlux=level=>10+2*level;
   const campaign=[
     ['particles','Accretion','Mass from cloud particles',5],
     ['stars','Stellar drift','Star flyby frequency',10],
@@ -100,11 +102,16 @@ const progress = (() => {
   };
 
   return {
+    // Menu finds go straight to the wallet, outside the run payout.
+    collectNova() {
+      balance++;
+      save();
+    },
     open() {
       document.getElementById('shopTitle').textContent=survival?'Survival':'Upgrades';
       document.querySelector('#shop .rates').textContent=survival
-        ? 'Survival upgrades only. Earn 1 Flux per 300 points and 20 for reaching the merger. Flux is shared across modes.'
-        : 'Earn 1 Flux per 0.25 mass gained, 20 for finishing a level and an extra 25–45 for winning.';
+        ? `Earn 1 Flux per ${pointsPerFlux.toLocaleString('en-US')} points and ${completionFlux} at merger. Flux is shared across modes.`
+        : `Earn 1 Flux per ${massPerFlux/1000} mass gained, ${completionFlux} at merger and an extra ${winFlux(0)}–${winFlux(4)} for winning.`;
       refresh();
       message.textContent=persistent?'':'Progress is only saved for this session.';
       shop.showModal();
@@ -126,7 +133,7 @@ const progress = (() => {
       return modifiers;
     },
     accrue(amount) {
-      const unit=survival?300:250;
+      const unit=survival?pointsPerFlux:massPerFlux;
       partial+=amount;
       if(partial>=unit) {
         credit(Math.floor(partial/unit));
@@ -139,7 +146,7 @@ const progress = (() => {
     finish(won,level,score,time) {
       const best=this.best(level);
       records[survival?'survival':level]={score:Math.max(best.score,score),time:Math.max(best.time,time)};
-      credit(20+(!survival && won ? 25+5*level : 0));
+      credit(completionFlux+(!survival && won ? winFlux(level) : 0));
       return earned;
     }
   };
