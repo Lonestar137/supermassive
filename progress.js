@@ -65,13 +65,19 @@ const progress = (() => {
     upgrades.forEach(([id,name,,step],i)=>{
       const row=catalog.children[i], rank=ranks[id];
       row.hidden=survival !== (i>=campaign.length);
-      const price=prices[rank], button=row.querySelector('button');
+      const price=prices[rank], button=row.querySelector('.buy');
       const bonus=`+${rank*step}%`;
       row.querySelector('.bonus').textContent=price ? `${bonus} → +${(rank+1)*step}%` : bonus;
       row.querySelector('.rank').textContent=`${rank}/${prices.length}`;
       button.textContent=price ? `◆ ${price}` : 'Max';
       button.disabled=!price || price>balance;
       button.setAttribute('aria-label',price?`Upgrade ${name} for ${price} Flux`:`${name} at maximum`);
+      const refund=row.querySelector('.refund');
+      refund.hidden=!rank;
+      if(rank) {
+        refund.textContent=`Refund ${prices[rank-1]}`;
+        refund.setAttribute('aria-label',`Refund one rank of ${name} for ${prices[rank-1]} Flux`);
+      }
     });
   }
 
@@ -80,8 +86,9 @@ const progress = (() => {
     ranks[id]=Number.isInteger(rank) && rank>=0 && rank<=prices.length ? rank : 0;
     const row=document.createElement('article');
     row.innerHTML=`<div>${name} <span class="rank"></span>
-      <small>${description}</small><span class="bonus"></span></div><button></button>`;
-    row.querySelector('button').onclick=()=>{
+      <small>${description}</small><span class="bonus"></span></div>
+      <div class="rankActions"><button class="buy"></button><button class="refund"></button></div>`;
+    row.querySelector('.buy').onclick=()=>{
       const price=prices[ranks[id]];
       if(!price || price>balance) return;
       balance-=price;
@@ -89,6 +96,16 @@ const progress = (() => {
       save();
       refresh();
       message.textContent=`${name} upgraded to +${ranks[id]*step}%.`+
+        (persistent?'':' Progress is only saved for this session.');
+    };
+    row.querySelector('.refund').onclick=()=>{
+      if(!ranks[id]) return;
+      ranks[id]--;
+      const amount=prices[ranks[id]];
+      balance+=amount;
+      save();
+      refresh();
+      message.textContent=`${name}: refunded ${amount} Flux. Bonus now +${ranks[id]*step}%.`+
         (persistent?'':' Progress is only saved for this session.');
     };
     catalog.append(row);

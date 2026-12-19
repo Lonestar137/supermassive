@@ -15,6 +15,8 @@ levels.forEach((l,i)=>$('level').add(new Option(`${i+1} · ${l.name}`)));
 const survivalStart={player:14,core:26};
 let level = 0, particles;
 let modifiers, fractionalMass, payout;
+// 65 thousandths per second. Allow for accumulated fixed-step rounding.
+const passiveCoreMass=seconds=>Math.floor(seconds*65+1e-8);
 let survival=false, score, scoreRemainder, multiplier, wave, noticeUntil, notice;
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let launchProgress=0, galaxyTime=0;
@@ -821,9 +823,9 @@ function step(dt) {
     if (finish === 1) mode(!survival && !defeatedByRival && mass>core?'won':'lost');
   }
   if (state !== 'playing') return;
-  const previousSecond=Math.floor(elapsed);
+  const previousTime=elapsed;
   elapsed += dt;
-  if(survival && Math.floor(elapsed)>previousSecond) {
+  if(survival && Math.floor(elapsed)>Math.floor(previousTime)) {
     award(timeBonus(),modifiers.time);
   }
   const response = held.size ? boostTime() : 1/14;
@@ -834,7 +836,10 @@ function step(dt) {
   perturb(player,dt);
   placePair();
   if(companions.length || rival) positionSystem();
-  checkContact();
+  // Count crossed thousandths so the passive gain tracks simulation time.
+  const baseline=survival ? 0 : passiveCoreMass(elapsed)-passiveCoreMass(previousTime);
+  if(baseline) grow(0,baseline);
+  else checkContact();
   if(state!=='playing') return;
   player.motionX=(player.x-oldX)/dt;
   player.motionY=(player.y-oldY)/dt;

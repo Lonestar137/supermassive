@@ -12,6 +12,9 @@ the player to discover. Campaign encounters do not spill into Survival.
 
 - One clockwise orbit, one input. Hold to accelerate, release to coast.
   Mass changes response time. Aim for a minute or two per encounter.
+- The mint Campaign core gains 0.065 mass per second of active play on top
+  of whatever it catches. Denying it matter buys time, but holding a narrow
+  lead still requires feeding. The red satellite grows only by feeding.
 - Introduce one idea at a time. Give a short cue and a legible first
   opportunity before asking players to combine skills. No blocking tutorial.
 - Amber is always you; mint is the primary rival; pink is a Nova. Use a

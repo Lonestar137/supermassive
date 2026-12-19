@@ -133,6 +133,9 @@ h2{font:clamp(15px,4vw,22px) Display,sans-serif;letter-spacing:.1em;color:#dafff
 #catalog button{flex:none;width:72px;height:38px;letter-spacing:0;background:#113a30}
 #catalog button:enabled{color:#102018;background:var(--amber);border-color:var(--amber)}
 #catalog button:enabled:hover{background:#ffda95}
+.rankActions{display:grid;gap:5px}
+#catalog .refund:enabled{background:transparent;color:var(--mint);border-color:#347a67;font-size:10px;text-transform:none}
+#catalog .refund:enabled:hover{background:#113a30}
 #shop #purchase{color:var(--amber)}
 #shop .rates{border-top:1px solid #215849;margin-bottom:0;padding-top:12px;font-size:12px}
 @media(max-width:1230px){#status{display:none}}

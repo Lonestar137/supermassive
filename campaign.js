@@ -11,7 +11,7 @@ const starTypes={
 // Paths: type, semi-major axis, eccentricity, period, orientation, initial mean anomaly.
 // Order is persistent: level indices are also the keys in saved records.
 const levels=[
-  {name:'Genesis',player:16,core:22,sky:'#09534688',unit:1,
+  {name:'Genesis',player:15,core:24.5,sky:'#09534688',unit:1,
     lesson:'Hold to accelerate · Release to coast',track:'Greensleeves',
     streams:[142,24],gentle:true},
   {name:'The Companion',player:14,core:25,sky:'#11497499',unit:8,
@@ -45,7 +45,7 @@ function prepareSystem() {
   defeatedByRival=false;
   if(!system) return;
   // The rival typically siphons about one unit before the first crossing.
-  if(system.rival) rival={mass:10,x:0,y:0};
+  if(system.rival) rival={mass:10.5,x:0,y:0};
   companions=(system.paths??[]).map(([kind,axis,e,period,tilt,phase])=>({
     axis,e,period,tilt,phase,kind,type:starTypes[kind],
     ...stellarMass(starTypes[kind].radius,starTypes[kind].mass)
