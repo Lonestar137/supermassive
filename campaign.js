@@ -16,7 +16,7 @@ const levels=[
     streams:[142,24],gentle:true},
   {name:'The Companion',player:14,core:25,sky:'#11497499',unit:8,
     lesson:'Siphon the blue star before the core does',track:'Moonlight Sonata',
-    streams:[92,32],contested:true,paths:[['blue',310,.65,20,.94,-1.57]]},
+    streams:[92,32],paths:[['blue',310,.65,20,.94,-1.57]]},
   {name:'The Asteroid Graveyard',player:12,core:27,sky:'#71352188',unit:64,
     lesson:'Heavy comets bend your orbit · Follow the fragments',track:'Danse Macabre',
     streams:[110,34],fracture:3},
@@ -35,12 +35,16 @@ const levels=[
     ]}
 ];
 
-let system, companions, rival, defeatedByRival;
+let system, companions, escorts, rival, defeatedByRival;
 const rivalColor='#ff667c';
 
 function prepareSystem() {
   system=survival?null:levels[level];
   companions=[];
+  escorts=Array.from({length:modifiers.escorts},(_,i)=>({
+    kind:'neutron',type:starTypes.neutron,phase:tau*i/modifiers.escorts,
+    ...stellarMass(7,4000),escort:true
+  }));
   rival=null;
   defeatedByRival=false;
   if(!system) return;
@@ -51,13 +55,14 @@ function prepareSystem() {
     ...stellarMass(starTypes[kind].radius,starTypes[kind].mass)
   }));
   positionSystem();
+  positionEscorts();
 }
 
 // Solve Kepler's equation for the eccentric anomaly. Spending less time
 // near the focus makes the close passes brief and predictable.
 function positionSystem() {
   for(const s of companions) {
-    const mean=s.phase+elapsed*tau/s.period*modifiers.stars/100;
+    const mean=s.phase+elapsed*tau/s.period;
     let a=mean;
     for(let i=0;i<5;i++) a-=(a-s.e*sin(a)-mean)/(1-s.e*cos(a));
     const x=s.axis*(cos(a)-s.e), y=s.axis*Math.sqrt(1-s.e*s.e)*sin(a);
@@ -74,6 +79,16 @@ function positionSystem() {
     const distance=Math.max(clearance,orbit+62*cos(approach*tau/22));
     rival.x=distance*cos(a);
     rival.y=distance*sin(a);
+  }
+}
+
+function positionEscorts() {
+  const distance=playerRadius()+34;
+  for(const s of escorts) {
+    if(!s.remainingMass) continue;
+    const a=s.phase+elapsed*2.4;
+    s.x=player.x+distance*cos(a);
+    s.y=player.y+distance*sin(a);
   }
 }
 

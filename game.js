@@ -316,7 +316,7 @@ function reset(preview = false) {
   angle = -.66; speed = coast; finish = 0;
   star = null;
   cloudIndex = Math.floor(random()*cloudColors.length);
-  nextStar = (5+random()*3)*100/modifiers.stars;
+  nextStar = 5+random()*3;
   sparks = [];
   scorePops = [];
   supernovas = [];
@@ -683,32 +683,28 @@ function launchStar() {
   const velocity=Math.max(74+random()*12,distance/9);
   star={x:x+ny*distance,y:y-nx*distance,vx:-ny*velocity,vy:nx*velocity,
     ...stellarMass(39+random()*11,1500)};
-  nextStar=elapsed+(24+random()*6)*100/modifiers.stars;
+  nextStar=elapsed+24+random()*6;
 }
 
 function advanceStar(dt) {
+  positionEscorts();
+  for(const s of escorts) {
+    if(s.remainingMass) siphon(s,dt);
+    if(state!=='playing') return;
+  }
   if(system?.gentle) return;
   if(system?.paths) {
     let strongest=null,peak=.025;
     for(let i=companions.length-1;i>=0;i--) {
       const s=companions[i];
-      const exposure=system.contested ? smooth(Math.max(0,Math.min(1,(280-hypot(s.x,s.y))/45))) : 1;
-      siphon(s,dt,exposure);
+      siphon(s,dt);
       if(!s.remainingMass) companions.splice(i,1);
       if(state!=='playing') return;
       if(!s.remainingMass) continue;
       const flow=Math.max(s.flow,s.coreFlow,s.rivalFlow);
       if(flow>=peak) { strongest=s; peak=flow; }
     }
-    const hud=$('plasma');
-    hud.hidden=!strongest;
-    if(!hud.hidden) {
-      const feeds=Number(strongest.flow>=.025)+Number(strongest.coreFlow>=.025)+Number(strongest.rivalFlow>=.025);
-      const action=feeds===3?'All siphoning':feeds===2?'Both siphoning':
-        strongest.rivalFlow>=.025?'Rival siphoning':strongest.coreFlow>=.025?'Core siphoning':'Siphoning';
-      const label=`${action} · ${strongest.type.name} · ${Math.ceil(100*strongest.remainingMass/strongest.initialMass)}% left`;
-      if(hud.textContent!==label) hud.textContent=label;
-    }
+    showSiphon(strongest);
     return;
   }
   if(!star && elapsed>=nextStar) launchStar();
@@ -740,50 +736,47 @@ function advanceStar(dt) {
     return;
   }
   if(state!=='playing') return;
+  showSiphon(s,nearby);
+}
+function showSiphon(s,nearby=false) {
   const hud=$('plasma');
-  hud.hidden=!nearby;
-  if(nearby) {
-    const text=s.remainingMass<s.initialMass ? `Plasma +${((s.initialMass-s.remainingMass)/1000).toFixed(2)} mass` :
-      'Fly near the star to siphon plasma';
-    if(hud.textContent!==text) hud.textContent=text;
-  }
+  const feeds=s ? Number(s.flow>=.025)+Number(s.coreFlow>=.025)+Number(s.rivalFlow>=.025) : 0;
+  hud.hidden=!feeds && !nearby;
+  if(hud.hidden) return;
+  const action=feeds===3?'All siphoning':feeds===2?'Both siphoning':
+    s.rivalFlow>=.025?'Rival siphoning':s.coreFlow>=.025?'Core siphoning':'Siphoning';
+  const label=feeds ? `${action} · ${s.type?.name??'Star'} · ${Math.ceil(100*s.remainingMass/s.initialMass)}% left` :
+    'Fly near the star to siphon plasma';
+  if(hud.textContent!==label) hud.textContent=label;
 }
-function plasmaPull(s,body,r,exposure) {
+function siphonShare(s,body,r,dt,flow,fraction) {
   const reach=(s.radius+r+(s.type?.reach??115))*(body===player?modifiers.plasma/100:1);
-  return exposure*smooth(Math.max(0,1-hypot(s.x-body.x,s.y-body.y)/reach));
+  const distance=hypot(s.x-body.x,s.y-body.y);
+  // Escorts deliver their advertised steady rate within their bound orbit.
+  // Allow one unit for barycenter motion as multiple escorts feed in one step.
+  const span=s.escort ? reach-r-35 : reach;
+  const strength=smooth(Math.max(0,Math.min(1,(reach-distance)/span)));
+  const rate=s.escort ? 30 : s.type ? s.type.rate*strength : 850;
+  const light=s.escort ? .18*strength : strength;
+  s[flow]+=(light-s[flow])*(1-Math.exp(-dt*14));
+  s[fraction]+=strength*rate*dt;
+  const gain=Math.floor(s[fraction]);
+  s[fraction]-=gain;
+  return gain;
 }
-function siphon(s,dt,exposure=1) {
-  const strength=plasmaPull(s,player,playerRadius(),exposure);
-  s.flow+=(strength-s.flow)*(1-Math.exp(-dt*14));
-  s.fraction+=strength*dt*(s.type?s.type.rate*strength:850);
+function siphon(s,dt) {
   const available=s.remainingMass;
-  let stolen=0,rivalGain=0;
-  if(system?.contested || system?.rival) {
-    // Both opponents use the same transfer efficiency (900 for the blue giant).
-    const rate=s.type.rate*6/11;
-    const pull=plasmaPull(s,centerBH,coreRadius(),exposure);
-    s.coreFlow+=(pull-s.coreFlow)*(1-Math.exp(-dt*14));
-    s.coreFraction+=pull*pull*dt*rate;
-    stolen=Math.floor(s.coreFraction);
-    s.coreFraction-=stolen;
-    if(rival) {
-      const drain=plasmaPull(s,rival,radius(rival.mass),exposure);
-      s.rivalFlow+=(drain-s.rivalFlow)*(1-Math.exp(-dt*14));
-      s.rivalFraction+=drain*drain*dt*rate;
-      rivalGain=Math.floor(s.rivalFraction);
-      s.rivalFraction-=rivalGain;
-    } else s.rivalFlow=0;
-  }
-  const gain=Math.min(available,Math.floor(s.fraction));
-  s.fraction%=1;
-  stolen=Math.min(stolen,available-gain);
-  rivalGain=Math.min(rivalGain,available-gain-stolen);
+  const gain=Math.min(available,siphonShare(s,player,playerRadius(),dt,'flow','fraction'));
+  const stolen=Math.min(available-gain,siphonShare(s,centerBH,coreRadius(),dt,'coreFlow','coreFraction'));
+  const rivalGain=rival ? Math.min(available-gain-stolen,
+    siphonShare(s,rival,radius(rival.mass),dt,'rivalFlow','rivalFraction')) : 0;
+  if(!rival) s.rivalFlow=0;
   if(gain || stolen || rivalGain) {
     s.remainingMass-=gain+stolen+rivalGain;
     // A loose envelope collapses faster than a compact stellar core.
     s.radius=s.initialRadius*(s.remainingMass/s.initialMass)**(s.type?.shrink??1/3);
     mix?.feed(gain/4,(stolen+rivalGain)/4);
-    if(gain) awardCatch(gain,10);
+    if(gain && !s.escort) awardCatch(gain,10);
     // Update the rival before grow checks contact for all three horizons.
     if(rivalGain) feedRival(rivalGain);
     grow(gain,stolen);
@@ -1282,6 +1275,7 @@ function drawNova(n) {
 }
 function drawPair() {
   if(companions.length || rival) drawSystem();
+  for(const s of escorts) if(s.remainingMass) drawStar(s);
   if(star) drawStar(star);
   drawMist();
   drawTracks();

@@ -25,6 +25,8 @@ the player to discover. Campaign encounters do not spill into Survival.
   A projected stellar crossing is a harvesting opportunity, not a collision.
   Stars never refill. Their radius and pull on matter decrease with remaining
   mass, and a depleted star disappears along with its orbital track.
+  Every black hole in range draws from the same supply, including on
+  flybys and escort passes. Only the player benefits from Solar Reach.
 - Track the player's growth through the change of scale. Keep the numerical
   simulation and Flux ledger in local units. Show the solar-mass equivalent
   of one unit for the current system. A new level starts from its own preset,
@@ -62,7 +64,7 @@ star follows a 20-second ellipse, speeding through the inner system and
 lingering far outside it. Both holes draw from the same 8.5 units of mass.
 Intercept the inbound star to deny the core a meal. Amber and mint streams
 show who is feeding. Mass lost on one pass stays lost on every later pass.
-The stellar encounter upgrade shortens the period.
+The orbit repeats at the same cadence regardless of upgrades.
 
 ### 3. The Asteroid Graveyard
 
@@ -78,7 +80,7 @@ Inspired by S2 and the other stars around Sagittarius A*. Four stars
 travel on eccentric tracks with different periods and orientations.
 They speed up at closest approach. Their softened gravity bends matter.
 The player has to anticipate the next crossing instead of chasing a star
-that is already leaving. The star upgrade increases encounter frequency.
+that is already leaving.
 Outer arcs can leave the screen. Stagger the close approaches to give each
 star a readable window. Use matching track colors to telegraph returns.
 
@@ -94,6 +96,13 @@ Reach here includes the star's radius, excluding the player's radius and
 upgrades. Transfer falls off with distance. The red giant loses its broad
 envelope quickly; a violet ring identifies a compact neutron star whose
 short windows reward precise interception. These are gameplay ratios.
+
+### Campaign upgrade — Neutron Escort
+
+Each rank starts the next orbit with one additional neutron star circling
+the player. Ranks cost 250, 500 and 750 Flux. Each escort feeds the player
+0.03 mass per second from a finite 4-unit supply without awarding score.
+The old Stellar Drift ranks are refunded once at their original cost.
 
 ### 5. Three-Body Problem
 

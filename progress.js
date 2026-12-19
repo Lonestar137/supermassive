@@ -14,12 +14,15 @@ function loadSetting(name) {
 
 const progress = (() => {
   const key='supermassive.progress.v1';
-  const prices=[40,65,95,135,185];
+  const standardPrices=[40,65,95,135,185];
+  const starPrices=[250,500,750];
+  const pricesFor=id=>id==='stars'?starPrices:standardPrices;
+  const bonusFor=(id,rank,step)=>id==='stars'?`${rank} star${rank===1?'':'s'}`:`+${rank*step}%`;
   const massPerFlux=750, pointsPerFlux=1200, completionFlux=6;
   const winFlux=level=>10+2*level;
   const campaign=[
     ['particles','Accretion','Mass from cloud particles',5],
-    ['stars','Stellar drift','Star flyby frequency',10],
+    ['stars','Neutron escort','Orbiting stars feed you 0.03 mass/s each'],
     ['boost','Impulse','Boost acceleration',12],
     ['distance','Wide orbit','Black hole separation',3],
     ['plasma','Solar reach','Plasma siphon range',6],
@@ -42,6 +45,13 @@ const progress = (() => {
     saved=JSON.parse(loadSetting('progress.v1'));
   } catch { saved=null; }
   let balance=Number.isSafeInteger(saved?.balance) && saved.balance>=0 ? saved.balance : 0;
+  // Return the exact cost of the retired five-rank Stellar Drift upgrade once.
+  const legacyStars=saved?.starUpgrade!==2 ? saved?.ranks?.stars : 0;
+  const refundDrift=Number.isInteger(legacyStars) && legacyStars>0 && legacyStars<=standardPrices.length;
+  if(refundDrift) {
+    balance+=standardPrices.slice(0,legacyStars).reduce((sum,price)=>sum+price,0);
+    saved.ranks.stars=0;
+  }
   const ranks={};
   const records={...saved?.records};
   let survival=false;
@@ -50,7 +60,7 @@ const progress = (() => {
   function save() {
     document.getElementById('balance').textContent=balance;
     try {
-      localStorage.setItem(key,JSON.stringify({balance,ranks,records}));
+      localStorage.setItem(key,JSON.stringify({balance,ranks,records,starUpgrade:2}));
     } catch { persistent=false; }
   }
 
@@ -64,10 +74,11 @@ const progress = (() => {
     document.getElementById('wallet').textContent=balance;
     upgrades.forEach(([id,name,,step],i)=>{
       const row=catalog.children[i], rank=ranks[id];
+      const prices=pricesFor(id);
       row.hidden=survival !== (i>=campaign.length);
       const price=prices[rank], button=row.querySelector('.buy');
-      const bonus=`+${rank*step}%`;
-      row.querySelector('.bonus').textContent=price ? `${bonus} → +${(rank+1)*step}%` : bonus;
+      const bonus=bonusFor(id,rank,step);
+      row.querySelector('.bonus').textContent=price ? `${bonus} → ${bonusFor(id,rank+1,step)}` : bonus;
       row.querySelector('.rank').textContent=`${rank}/${prices.length}`;
       button.textContent=price ? `◆ ${price}` : 'Max';
       button.disabled=!price || price>balance;
@@ -82,6 +93,7 @@ const progress = (() => {
   }
 
   upgrades.forEach(([id,name,description,step])=>{
+    const prices=pricesFor(id);
     const rank=saved?.ranks?.[id];
     ranks[id]=Number.isInteger(rank) && rank>=0 && rank<=prices.length ? rank : 0;
     const row=document.createElement('article');
@@ -95,7 +107,7 @@ const progress = (() => {
       ranks[id]++;
       save();
       refresh();
-      message.textContent=`${name} upgraded to +${ranks[id]*step}%.`+
+      message.textContent=`${name} upgraded to ${bonusFor(id,ranks[id],step)}.`+
         (persistent?'':' Progress is only saved for this session.');
     };
     row.querySelector('.refund').onclick=()=>{
@@ -105,11 +117,12 @@ const progress = (() => {
       balance+=amount;
       save();
       refresh();
-      message.textContent=`${name}: refunded ${amount} Flux. Bonus now +${ranks[id]*step}%.`+
+      message.textContent=`${name}: refunded ${amount} Flux. Bonus now ${bonusFor(id,ranks[id],step)}.`+
         (persistent?'':' Progress is only saved for this session.');
     };
     catalog.append(row);
   });
+  if(refundDrift) save();
   document.getElementById('balance').textContent=balance;
   document.getElementById('closeShop').onclick=()=>shop.close();
   shop.onclick=e=>{
@@ -137,10 +150,11 @@ const progress = (() => {
       survival=isSurvival;
       earned=0;
       partial=0;
-      const modifiers={};
+      const modifiers={escorts:survival?0:ranks.stars};
       const active=survival?endurance:campaign;
       for(const upgrade of upgrades) {
         const [id,,,step]=upgrade;
+        if(id==='stars') continue;
         modifiers[id]=100+(active.includes(upgrade)?ranks[id]*step:0);
       }
       if(survival) {
