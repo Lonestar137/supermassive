@@ -12,11 +12,13 @@ function createGalaxy() {
   const armAngle=(arm,f)=>arm*PI/2-4.1*Math.log(1+f*3);
   const systems=[
     {angle:armAngle(0,.54),r:31+.54*690,color:mint},
-    {angle:armAngle(2,.47),r:31+.47*690,color:'#bcc6ff'}
+    {angle:armAngle(2,.47),r:31+.47*690,color:'#bcc6ff'},
+    {angle:armAngle(1,.58),r:31+.58*690,color:'#ffb968'}
   ];
   // Bake the blue star cluster into the rotating arm, independent of selection.
   const region=systems[1];
   const blueX=region.r*cos(region.angle),blueY=region.r*sin(region.angle);
+  const goldX=systems[2].r*cos(systems[2].angle),goldY=systems[2].r*sin(systems[2].angle);
   const accents=['#ff9675','#ffd47a','#ff92ca','#bb9aff','#83bbff'];
   const stars=Array.from({length:1350},()=>({
     x:random()-.5,y:random()-.5,size:.4+random()**4*1.65,depth:.1+random()*.9
@@ -30,7 +32,8 @@ function createGalaxy() {
     const distance=hypot(x-blueX,y-blueY);
     // Mix cooler stars into the arm gradually, keeping some teal even at its center.
     const cool=random()<.62*(1-smooth(Math.min(1,distance/310)));
-    const dust=cool?blue:f<.18?copper:arm%2?cyan:jade;
+    const warm=random()<.58*(1-smooth(Math.min(1,hypot(x-goldX,y-goldY)/280)));
+    const dust=cool?blue:warm||f<.18?copper:arm%2?cyan:jade;
     const accent=random()<.048 ? accents[Math.floor(random()*accents.length)] : null;
     const color=accent ?? (cool?'#90c1ff':i%3?dust.core:'#ffffff');
     const fade=(1-smooth(Math.max(0,(f-.65)/.35)))*(.12+.88*smooth(Math.min(1,f/.24)));
@@ -114,7 +117,7 @@ function createGalaxy() {
     const depth=(portrait ? .52 : .405)+.45*focus;
     // Project the same arm coordinates used to bake the disc. Pan the
     // moving destination to the radar crosshair as magnification increases.
-    const target=systems[Number(survival)];
+    const target=systems[chaos?2:Number(survival)];
     const u=target.r*cos(target.angle+rotation),v=target.r*sin(target.angle+rotation)*depth;
     const dx=size*(u*cos(tilt)-v*sin(tilt)),dy=size*(u*sin(tilt)+v*cos(tilt));
     const aimX=x+dx+(cx-x-dx)*focus,aimY=y+dy+(cy-y-dy)*focus;

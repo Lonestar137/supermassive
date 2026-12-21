@@ -8,13 +8,20 @@ The player has grown; the frame of reference has changed.
 simulation, flybys, time bonuses and Nova multiplier. Leave strategy for
 the player to discover. Campaign encounters do not spill into Survival.
 
+**Chaos promise:** be the last black hole left. Win consecutive systems
+as stabilizing forces fall away and the three bodies interact freely.
+
 ## Design rules
 
-- One clockwise orbit, one input. Hold to accelerate, release to coast.
-  Mass changes response time. Aim for a minute or two per encounter.
+- One input. Hold to accelerate, release to coast. Campaign and Survival
+  run clockwise; Chaos can reverse direction.
+  Player mass changes boost response time, capped at a 0.32-second time
+  constant before upgrades. Aim for a minute or two per encounter.
 - The mint Campaign core gains 0.065 mass per second of active play on top
   of whatever it catches. Denying it matter buys time, but holding a narrow
-  lead still requires feeding. The red satellite grows only by feeding.
+  lead still requires feeding. The red Campaign satellite grows only by
+  feeding. In Chaos, each opponent gains 0.065 mass per second. If they
+  merge, the surviving core continues at the single-opponent rate.
 - Introduce one idea at a time. Give a short cue and a legible first
   opportunity before asking players to combine skills. No blocking tutorial.
 - Amber is always you; mint is the primary rival; pink is a Nova. Use a
@@ -116,11 +123,71 @@ Contact while smaller or tied ends the run. The player can also avoid it
 and beat the primary directly. Bring back a yellow star, a neutron star and periodic tidal
 breakups so earlier skills give the player options.
 
-## Chapters 2 and 3 — concepts for refinement
+## Chapter 2 — new environments
+
+### 6. The Accretion Disk — playable
+
+Two bright streams spiral inward through a stable clockwise orbit. The
+disk continually replenishes at its outer edge. Grains detach and enter
+free flight near either horizon or when struck by a Nova shockwave. Follow
+the denser sections without missing the incoming clouds. This encounter
+uses its own `disk` record so it cannot overwrite an old Crossroads score.
+
+## Chaos — playable
+
+The golden galaxy destination opens Crossroads. Each victory adds one
+to the streak and pulls back to reveal a more massive pair of opponents
+(mass increases through system 11). Later systems randomize between
+Crossroads, Triangle, Close Binary and four more formations:
+
+- Retrograde runs counterclockwise against the rotating binary.
+- S-star uses Kepler timing for fast close passes and slow wide turns.
+- Kozai–Lidov projects a 26-second exchange between eccentricity and
+  inclination onto the radar. This is a 2D approximation of the cycle.
+- Heartbeat expands and contracts the binary separation every 13 seconds.
+
+Losing or restarting begins a new streak. Track best streak and highest
+single-system score separately. Keep the shared Flux balance, but use
+Chaos-specific upgrades for pull, prediction, guidance, acceleration,
+particle intake and comet resistance. Each system awards mass-based Flux,
+6 at the end of the system and 10 more for a victory.
+
+All three bodies have independent velocities. Crossroads starts at the crossing of a
+guided figure eight. Orbital assistance fades with time, growth and comet
+disturbances. Hold to accelerate and release to coast. As the guide fades,
+thrust follows the actual velocity rather than the prescribed path.
+
+One amber line forecasts the player's next 200 world units or four seconds
+at the current input, whichever comes first. Dots are
+half a second apart. Predictions stop at first contact or ejection, extrapolate known
+comets in straight lines and do not anticipate new matter or mass changes.
+The forecast is a guide, not a guarantee.
+
+Softened gravity, a slower timescale for the two opponents, speed limits,
+early cushioning near the screen edge and drag favor readable encounters
+over astrophysical fidelity. The radar stays on the center of mass.
+All three pairs can collide. Combine mass and momentum at first contact;
+if the opponents merge, face their combined mass. If the player absorbs
+one, the survivor becomes the mint core. Continue integrating the last
+two bodies until contact or ejection. Ties lose. Pay out only at the end of the run.
+
+The outer radar ring (285 world units) marks the ejection limit. It turns
+red on approach. Crossing it eliminates a body without transferring mass
+or awarding catch points. Lose if ejected; win if the last rival is ejected.
+Freeze play for a 3-second slingshot before showing results or resuming
+with the remaining pair. Reduced motion skips the pullback and trail and
+uses a 0.55-second exit. A terminal exit locks in its reward at crossing.
+If a merger cancels angular momentum, boost adds a minimum turn rate
+that ramps up to 1.728 radians per second. It preserves the pair's radial
+motion and leaves faster natural rotation alone.
+
+Start at 11 player, 22 mint and 20 red without requiring Campaign upgrades.
+Compare new saves and upgraded runs across randomized starting positions.
+
+## Later encounters — concepts for refinement
 
 | Level | Working title | New decision |
 | --- | --- | --- |
-| 6 | The Accretion Disk | Ride a rotating river of matter or cut across its densest segments? |
 | 7 | The Lighthouse | Time a pass between the sweeping beams of a pulsar. |
 | 8 | The Swarm | Pick off smaller holes before they feed on each other. |
 | 9 | The Slingshot | Anticipate a massive interloper's pull and let it deliver a cloud. |

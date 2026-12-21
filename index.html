@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#020e0d">
   <title>Supermassive</title>
-  <link rel="stylesheet" href="style.css?v=refund-1">
-  <script defer src="audio.js?v=galaxy-1"></script>
-  <script defer src="progress.js?v=escort-1"></script>
-  <script defer src="galaxy.js?v=galaxy-6"></script>
-  <script defer src="campaign.js?v=plasma-1"></script>
-  <script defer src="game.js?v=plasma-1"></script>
+  <link rel="stylesheet" href="style.css?v=chaos-1">
+  <script defer src="audio.js?v=fling-2"></script>
+  <script defer src="progress.js?v=escape-1"></script>
+  <script defer src="galaxy.js?v=chaos-1"></script>
+  <script defer src="campaign.js?v=escape-1"></script>
+  <script defer src="orbits.js?v=fling-2"></script>
+  <script defer src="game.js?v=parallax-1"></script>
 </head>
 <body data-state="ready">
   <canvas aria-label="Orbital radar. Catch the white comets with your amber black hole."></canvas>
@@ -65,6 +66,10 @@
       <button id="survival" aria-pressed="false">
         <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 20C15 13 13 11 9 11a9 9 0 0 0 0 18c7 0 13-18 22-18a9 9 0 0 1 0 18c-4 0-7-3-11-9Z"/></svg>
         <span>Survival <small>Chase the high score</small></span>
+      </button>
+      <button id="chaos" aria-pressed="false">
+        <svg viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="20" rx="18" ry="8" transform="rotate(-35 20 20)"/><ellipse cx="20" cy="20" rx="18" ry="8" transform="rotate(35 20 20)"/><circle cx="20" cy="20" r="3" fill="currentColor"/></svg>
+        <span>Chaos <small>Be the last one left</small></span>
       </button>
     </div>
     <div id="plasma" hidden></div>

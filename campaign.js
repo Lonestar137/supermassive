@@ -32,30 +32,82 @@ const levels=[
     lesson:'Outgrow the red rival before touching it',track:'Mars',
     streams:[119,32],fracture:5,rival:true,paths:[
       ['yellow',257,.49,17,-.45,-1.1],['neutron',345,.61,26,2.1,2.7]
-    ]}
+    ]},
+  {name:'The Accretion Disk',player:8,core:34,sky:'#184f5399',unit:32768,
+    lesson:'Ride the golden streams · Catch the dense knots',track:'Solar Wind',
+    streams:[110,26],disk:true,paths:[]}
 ];
 
+const formations=[
+  {name:'Crossroads',height:0,span:255},
+  {name:'Triangle',height:.78,span:255},
+  {name:'Close binary',height:.62,span:215},
+  {name:'Retrograde',height:.8,span:250,retro:true,
+    lesson:'Against the binary · Chase streams counterclockwise'},
+  {name:'S-star',height:1.05,span:205,eccentricity:.47,
+    lesson:'Fast close passes · Coast through the turn'},
+  {name:'Kozai–Lidov',height:1.06,span:210,coupled:true,
+    lesson:'The orbit tilts and stretches · Watch the forecast'},
+  {name:'Heartbeat',height:.84,span:223,pulse:true,
+    lesson:'The binary expands and contracts · Time the squeeze'}
+];
+function chaosSystem(round) {
+  const difficulty=Math.min(10,round-1);
+  const formation=formations[round===1?0:Math.floor(random()*formations.length)];
+  return {...formation,player:11,core:22+difficulty*.7,secondCore:20+difficulty*.6,
+    lesson:formation.lesson??'Be the last one left · Avoid ejection',track:'Blue Danube',
+    streams:[175,36],eight:true,paths:[]};
+}
+
+// Replenish two winding streams at the outer edge. Grains slowly drift
+// inward with the disk until a passing horizon or shock pulls them free.
+const diskRate=74;
+let diskCarry=0;
+function seedDisk(age) {
+  const r=210+random()*34-13*age;
+  const spin=1.06+random()*.09;
+  const a=(elapsed-age)*.64+spin*age+(random()<.5?0:PI)+(random()+random()-1)*.67;
+  const p=polarPosition({a,r,v:13,spin,age,stream:true,size:.8+random()*1.3,
+    tint:random()<.8?copper:rose,mistPhase:a*9});
+  particles.push(p);
+}
+function supplyDisk(dt) {
+  diskCarry+=dt*diskRate;
+  while(diskCarry>=1) {
+    seedDisk(0);
+    diskCarry--;
+  }
+}
+
 let system, companions, escorts, rival, defeatedByRival;
+let eight;
 const rivalColor='#ff667c';
 
-function prepareSystem() {
-  system=survival?null:levels[level];
+function prepareSystem(initial) {
+  system=survival?null:initial;
   companions=[];
   escorts=Array.from({length:modifiers.escorts},(_,i)=>({
     kind:'neutron',type:starTypes.neutron,phase:tau*i/modifiers.escorts,
     ...stellarMass(7,4000),escort:true
   }));
   rival=null;
+  eight=null;
   defeatedByRival=false;
   if(!system) return;
+  if(system.disk) {
+    diskCarry=0;
+    for(let i=0;i<12*diskRate;i++) seedDisk(i/diskRate);
+  }
   // The rival typically siphons about one unit before the first crossing.
   if(system.rival) rival={mass:10.5,x:0,y:0};
+  if(system.eight) {
+    rival={mass:system.secondCore,x:0,y:0};
+    eight=createOrbit();
+  }
   companions=(system.paths??[]).map(([kind,axis,e,period,tilt,phase])=>({
     axis,e,period,tilt,phase,kind,type:starTypes[kind],
     ...stellarMass(starTypes[kind].radius,starTypes[kind].mass)
   }));
-  positionSystem();
-  positionEscorts();
 }
 
 // Solve Kepler's equation for the eccentric anomaly. Spending less time
@@ -69,7 +121,7 @@ function positionSystem() {
     s.x=x*cos(s.tilt)-y*sin(s.tilt);
     s.y=x*sin(s.tilt)+y*cos(s.tilt);
   }
-  if(rival) {
+  if(rival && !eight) {
     // On a wider track at first, then sweep across the player's lane.
     const a=.52*elapsed+2.1;
     const approach=Math.max(0,elapsed-26);
@@ -137,7 +189,7 @@ function drawSystem() {
     ctx.lineWidth=1.2;
     ctx.stroke();
   }
-  if(rival) ring(ctx,0,0,hypot(rival.x,rival.y),'#ff667c66');
+  if(rival && !eight) ring(ctx,0,0,hypot(rival.x,rival.y),'#ff667c66');
   ctx.restore();
   for(const s of companions) drawStar(s);
 }

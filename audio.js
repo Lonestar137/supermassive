@@ -310,6 +310,13 @@ function createGameAudio(ac,advance) {
     voice(effects,t,'triangle',enemy?146:221,.084,.41,.018,460,0,enemy?59:118);
     voice(effects,t,'noise',0,.22,.33,.016,enemy?230:560);
   }
+  function eject(pan,duration) {
+    const t=ac.currentTime,launch=t+duration*.2;
+    const sweep=Math.max(.81,duration*.62);
+    voice(effects,t,'sine',76,.22,.46,.012,0,0,32);
+    voice(effects,launch,'noise',0,.25,sweep,.09,1050,pan*.8);
+    voice(effects,launch,'triangle',580,.11,sweep*.9,.035,1400,pan*.8,65);
+  }
   function supernova() {
     const t=ac.currentTime;
     voice(effects,t,'sine',146,.36,1.14,.018,0,0,31);
@@ -359,7 +366,7 @@ function createGameAudio(ac,advance) {
     }
   }
   return {
-    track,mode,update,impact,supernova,
+    track,mode,update,impact,eject,supernova,
     position:()=>player?.position()??0,
     feed(caught,missed) { you.density+=caught; core.density+=missed; },
     mix(masterGain,musicGain,effectsGain) {

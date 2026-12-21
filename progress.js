@@ -36,7 +36,15 @@ const progress = (() => {
     ['yield','Refraction','Extra points from particles',8],
     ['time','Long watch','Extra points per second',20]
   ];
-  const upgrades=[...campaign,...endurance];
+  const chaosUpgrades=[
+    ['pull','Deep well','Gravitational pull on matter',6],
+    ['forecast','Foresight','Trajectory preview length',8],
+    ['guidance','Gyroscope','Orbit assistance duration',3],
+    ['thrust','Afterburner','Boost acceleration',12],
+    ['intake','Tidal intake','Mass from cloud particles',5],
+    ['buffer','Shock absorber','Less comet deflection',10]
+  ];
+  const upgrades=[...campaign,...endurance,...chaosUpgrades];
   const shop=document.getElementById('shop');
   const message=document.getElementById('purchase');
   const catalog=document.getElementById('catalog');
@@ -54,7 +62,9 @@ const progress = (() => {
   }
   const ranks={};
   const records={...saved?.records};
-  let survival=false;
+  let active=campaign;
+  const recordKey=level=>active===chaosUpgrades?'chaos':active===endurance?'survival':
+    levels[level].disk?'disk':level;
   let earned=0, partial=0;
 
   function save() {
@@ -72,10 +82,11 @@ const progress = (() => {
 
   function refresh() {
     document.getElementById('wallet').textContent=balance;
-    upgrades.forEach(([id,name,,step],i)=>{
+    upgrades.forEach((upgrade,i)=>{
+      const [id,name,,step]=upgrade;
       const row=catalog.children[i], rank=ranks[id];
       const prices=pricesFor(id);
-      row.hidden=survival !== (i>=campaign.length);
+      row.hidden=!active.includes(upgrade);
       const price=prices[rank], button=row.querySelector('.buy');
       const bonus=bonusFor(id,rank,step);
       row.querySelector('.bonus').textContent=price ? `${bonus} → ${bonusFor(id,rank+1,step)}` : bonus;
@@ -138,33 +149,37 @@ const progress = (() => {
       save();
     },
     open() {
-      document.getElementById('shopTitle').textContent=survival?'Survival':'Upgrades';
-      document.querySelector('#shop .rates').textContent=survival
+      document.getElementById('shopTitle').textContent=active===chaosUpgrades?'Chaos':active===endurance?'Survival':'Upgrades';
+      document.querySelector('#shop .rates').textContent=active===chaosUpgrades
+        ? 'Earn 1 Flux per 0.75 mass gained, 6 when a system ends and 10 extra for winning. Flux is shared across modes.'
+        : active===endurance
         ? `Earn 1 Flux per ${pointsPerFlux.toLocaleString('en-US')} points and ${completionFlux} at merger. Flux is shared across modes.`
-        : `Earn 1 Flux per ${massPerFlux/1000} mass gained, ${completionFlux} at merger and an extra ${winFlux(0)}–${winFlux(4)} for winning.`;
+        : `Earn 1 Flux per ${massPerFlux/1000} mass gained, ${completionFlux} at merger and an extra ${winFlux(0)}–${winFlux(levels.length-1)} for winning.`;
       refresh();
       message.textContent=persistent?'':'Progress is only saved for this session.';
       shop.showModal();
     },
-    begin(isSurvival) {
-      survival=isSurvival;
+    begin(isSurvival,isChaos) {
+      active=isChaos?chaosUpgrades:isSurvival?endurance:campaign;
       earned=0;
       partial=0;
-      const modifiers={escorts:survival?0:ranks.stars};
-      const active=survival?endurance:campaign;
+      const modifiers={escorts:active===campaign?ranks.stars:0};
       for(const upgrade of upgrades) {
         const [id,,,step]=upgrade;
         if(id==='stars') continue;
         modifiers[id]=100+(active.includes(upgrade)?ranks[id]*step:0);
       }
-      if(survival) {
+      if(isChaos) {
+        modifiers.boost=modifiers.thrust;
+        modifiers.particles=modifiers.intake;
+      } else if(isSurvival) {
         modifiers.particles=200-modifiers.light;
         modifiers.comets=200-modifiers.ice;
       }
       return modifiers;
     },
     accrue(amount) {
-      const unit=survival?pointsPerFlux:massPerFlux;
+      const unit=active===endurance?pointsPerFlux:massPerFlux;
       partial+=amount;
       if(partial>=unit) {
         credit(Math.floor(partial/unit));
@@ -172,12 +187,15 @@ const progress = (() => {
       }
     },
     best(level) {
-      return records[survival?'survival':level] ?? {score:0,time:0};
+      // Older local builds stored Crossroads under Campaign slot six.
+      return records[recordKey(level)] ?? (active===chaosUpgrades?records[5]:null) ?? {score:0,time:0};
     },
-    finish(won,level,score,time) {
+    finish(won,level,score,time,round) {
       const best=this.best(level);
-      records[survival?'survival':level]={score:Math.max(best.score,score),time:Math.max(best.time,time)};
-      credit(completionFlux+(!survival && won ? winFlux(level) : 0));
+      const record={score:Math.max(best.score,score),time:Math.max(best.time,time)};
+      if(active===chaosUpgrades) record.streak=Math.max(best.streak??0,round-(won?0:1));
+      records[recordKey(level)]=record;
+      credit(completionFlux+(active!==endurance && won ? winFlux(active===campaign?level:0) : 0));
       return earned;
     }
   };

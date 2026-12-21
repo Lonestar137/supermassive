@@ -178,6 +178,7 @@ h2{font:clamp(15px,4vw,22px) Display,sans-serif;letter-spacing:.1em;color:#dafff
 #menuNova:disabled{pointer-events:none}
 body{--accent:var(--mint)}
 body[data-mode=survival]{--accent:#aabaff}
+body[data-mode=chaos],#chaos{--accent:#ffb968;--tone:#ffb968}
 #menu{width:auto;height:34px;margin:12px auto 0;padding:0 18px;font-size:11px}
 #modes,#menuInfo{display:none}
 :is([data-state=ready],[data-state=launching]) #menuInfo{display:block;text-align:right}
@@ -194,7 +195,7 @@ body[data-mode=survival]{--accent:#aabaff}
 :is([data-state=ready],[data-state=launching]) section{bottom:10vh;display:flex;flex-direction:column;align-items:center}
 :is([data-state=ready],[data-state=launching]) #menuRecord{display:block;color:var(--accent)}
 :is([data-state=ready],[data-state=launching]) #modes{
-  display:flex;gap:clamp(8px,1.2vw,20px);width:min(92vw,580px);margin-bottom:clamp(15px,3.6vh,42px);pointer-events:auto
+  display:flex;gap:clamp(8px,1.2vw,20px);width:min(94vw,830px);margin-bottom:clamp(15px,3.6vh,42px);pointer-events:auto
 }
 #modes button{position:relative;flex:1;min-width:0;height:clamp(68px,10vh,98px);gap:16px;
   color:#cadbdc;background:#051418db;border:1px solid #486160;border-radius:9px;
@@ -217,10 +218,12 @@ body[data-mode=survival]{--accent:#aabaff}
 @keyframes acquire{from{opacity:0}to{opacity:1}}
 [data-state=ready] :is(h1,footer,section){animation:acquire .32s ease-out}
 [data-state=playing] :is(h1,main,#scoreboard,footer,section){animation:acquire .32s ease-out}
-@media(max-width:580px){
-  #modes button{flex-direction:column;gap:6px;text-align:center;height:106px;font-size:13px}
+@media(max-width:765px){
+  #modes button{flex-direction:column;gap:6px;text-align:center;height:106px;font-size:clamp(10px,3vw,13px);letter-spacing:.04em;padding:4px}
   #modes svg{width:27px;height:27px}
-  #modes small{font-size:clamp(9px,2.7vw,11px)}
+  #modes small{font-size:clamp(9px,2.7vw,11px);min-height:2.5em;text-wrap:balance}
+}
+@media(max-width:580px){
   :is([data-state=ready],[data-state=launching]) h1{top:15vh;font-size:8.4vw;letter-spacing:.06em}
   :is([data-state=ready],[data-state=launching]) section{bottom:12vh}
 }
@@ -228,7 +231,7 @@ body[data-mode=survival]{--accent:#aabaff}
   :is([data-state=ready],[data-state=launching]) h1{left:27%;top:10vh;font-size:4vw}
   :is([data-state=ready],[data-state=launching]) section{width:54%;bottom:21vh}
   :is([data-state=ready],[data-state=launching]) #modes{width:94%;margin-bottom:4vh}
-  #modes button{flex-direction:column;text-align:center;height:clamp(64px,23vh,92px);gap:4px;font-size:12px}
+  #modes button{flex-direction:column;text-align:center;height:clamp(74px,24vh,92px);gap:4px;font-size:clamp(9px,1.45vw,12px);padding:2px;letter-spacing:0}
   #modes svg{width:22px;height:22px}
   #modes small{font-size:9px;margin-top:3px}
   :is([data-state=ready],[data-state=launching]) footer div{flex-direction:row;align-items:center}

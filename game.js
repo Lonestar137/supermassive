@@ -4,6 +4,7 @@ const canvas = document.querySelector('canvas');
 const ctx = canvas.getContext('2d');
 const backdrop = document.createElement('canvas');
 const bg = backdrop.getContext('2d');
+const starField={x:0,y:0,layers:[]};
 const {PI, sin, cos, hypot, random} = Math;
 const tau = 2 * PI;
 let orbit, separation, contactAngle;
@@ -17,7 +18,9 @@ let level = 0, particles;
 let modifiers, fractionalMass, payout;
 // 65 thousandths per second. Allow for accumulated fixed-step rounding.
 const passiveCoreMass=seconds=>Math.floor(seconds*65+1e-8);
-let survival=false, score, scoreRemainder, multiplier, wave, noticeUntil, notice;
+let survival=false, chaos=false, round=1, score, scoreRemainder, multiplier, wave, noticeUntil, notice;
+const modes=['campaign','survival','chaos'];
+const currentMode=()=>chaos?'chaos':survival?'survival':'campaign';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let launchProgress=0, galaxyTime=0;
 const zooming=()=>state==='launching'||state==='returning';
@@ -140,7 +143,8 @@ for(const slider of document.querySelectorAll('#volumes input')) {
 }
 
 const coast = .72, boost = 3.6;
-const boostTime = () => (.055 + (mass-8)*.015)*100/modifiers.boost;
+// Heavier holes respond more slowly, but always reach 63% boost within 320 ms.
+const boostTime = () => Math.min(.32,.055+(mass-8)*.015)*100/modifiers.boost;
 const cometSize = value => 2 + value*2.5;
 const gravity = 48000;
 const player = {}, centerBH = {};
@@ -155,11 +159,11 @@ function polarPosition(p) {
 
 // Start outside the actual viewport, including on wide or portrait screens.
 // Ease out the extra travel distance before entering the gravity simulation.
-function incoming(intercept,flight,spin) {
+function incoming(intercept,flight,spin,crossingRadius=orbit) {
   const v=85+random()*50;
-  const crossingTime=(300-orbit)/(v+11+(200-orbit)*.22);
+  const crossingTime=(300-crossingRadius)/(v+11+(200-crossingRadius)*.22);
   const approach=Math.max(.32,flight-crossingTime);
-  const a=intercept-spin*(approach+crossingTime*300/Math.max(orbit,115));
+  const a=intercept-spin*(approach+crossingTime*300/Math.max(crossingRadius,115));
   const edge=Math.min(cx/Math.abs(cos(a)),(sin(a)>0?innerHeight-cy:cy)/Math.abs(sin(a)))/scale;
   const nominal=300+v*approach;
   const r=Math.max(edge+50,nominal);
@@ -169,14 +173,14 @@ function incoming(intercept,flight,spin) {
 
 // Each grain has its own crossing time and angle. Slightly later grains
 // cross farther clockwise so coasting through the cloud sweeps up its tail.
-function cloud(center, flight, spin, count, spread) {
+function cloud(center, flight, spin, count, spread, crossingRadius=orbit,direction=1) {
   const palette=cloudColors[cloudIndex++%cloudColors.length];
   for(let i=0;i<count;i++) {
     const delay = (random()+random()+random()-1.5)*.55;
     const time = flight+delay;
-    const crossing = center + delay*.48 + (random()+random()-1)*spread;
+    const crossing = center + direction*delay*.48 + (random()+random()-1)*spread;
     const drift = spin + (random()-.5)*.16;
-    const grain=incoming(crossing,time,drift);
+    const grain=incoming(crossing,time,drift,crossingRadius);
     grain.size=.8+random()**2*1.7;
     grain.mistPhase=center+i*2.4;
     grain.tint=palette[delay+(random()-.5)*.45>0?0:1];
@@ -194,19 +198,35 @@ function launch(first = false) {
   const reach = boost*flight - (boost-coast)*ramp*(1-Math.exp(-flight/ramp));
   const min = coast*flight + .55;
   const max = Math.min(5.25,reach-.45);
-  const intercept = angle + (first ? 3.55 : gentle ? [3.2,4.1,2.7][wave%3] : min+random()*(max-min));
+  // Aim at a reachable bend, reversing the cloud sweep on the left loop.
+  let phase;
+  const guided=eight && eight.guide>.12;
+  if(guided) {
+    phase=angle+flight*(.85+random()*.26);
+    const start=Math.floor(phase/PI)*PI;
+    phase=start+Math.max(.78,Math.min(PI-.78,phase-start));
+  }
+  const bend=guided && eightPoint(phase);
+  const crossingRadius=bend?hypot(bend.x,bend.y):orbit;
+  const lead=guided ? eight.rate*flight : 0;
+  const intercept = bend ? Math.atan2(bend.y,bend.x)+lead :
+    angle + (first ? 3.55 : gentle ? [3.2,4.1,2.7][wave%3] : min+random()*(max-min));
   const tidal=system?.fracture && wave%system.fracture===2;
   const value = tidal ? 5 : gentle ? 1 : first ? 2 : 1+Math.floor(random()*3);
-  matter.push({...incoming(intercept,flight,spin),value,tidal,trail:[]});
+  matter.push({...incoming(intercept,flight,spin,crossingRadius),value,tidal,trail:[],bendPhase:bend?phase:null});
   const [dense,thin]=system?.streams??[100,44];
-  cloud(intercept,flight,spin,dense,gentle ? .32 : .42);
+  const reverse=bend && (system.retro || (!eight.height && sin(phase)<0));
+  cloud(intercept,flight,spin,dense,gentle||eight ? .32 : .42,crossingRadius,reverse?-1:1);
   cloud(intercept+1.5+random()*3,flight+.35,-spin,thin,.7);
   wave++;
   if(tidal && wave===3) announce('Tidal breakup · Follow the orange debris',3);
   if(wave%3===2 && (!gentle || wave>=5)) {
     // Offer a reachable alternative to flying straight into the dense cloud.
-    const target=intercept+(intercept-angle<(min+max)/2 ? 1 : -1)*Math.min(1.15,(max-min)/2);
-    particles.push({...incoming(target,flight,spin),nova:true,size:2.5,tint:rose,mistPhase:target});
+    const novaPhase=guided && phase+(phase-angle<flight ? .7 : -.7);
+    const alternate=guided && eightPoint(novaPhase);
+    const target=alternate ? Math.atan2(alternate.y,alternate.x)+lead : intercept+(intercept-angle<(min+max)/2 ? 1 : -1)*Math.min(1.15,(max-min)/2);
+    particles.push({...incoming(target,flight,spin,alternate?hypot(alternate.x,alternate.y):orbit),
+      bendPhase:alternate?novaPhase:null,nova:true,size:2.5,tint:rose,mistPhase:target});
     objective();
   }
   next += flight;
@@ -245,7 +265,7 @@ function objective() {
   if(particles.some(p=>p.nova)) {
     $('message').innerHTML='<span class="special">✦ Nova incoming</span>';
   } else {
-    $('message').textContent=survival ? 'Get the highest score you can' : 'Eat or be eaten';
+    $('message').textContent=survival ? 'Get the highest score you can' : eight?'Be the last black hole left':'Eat or be eaten';
   }
 }
 function announce(text,duration) {
@@ -274,6 +294,7 @@ function scatter(wave,p,radius) {
   const dx=p.x-wave.x, dy=p.y-wave.y;
   if(dx*dx+dy*dy>radius*radius) return;
   wave.hit.add(p);
+  p.stream=false;
   const distance=hypot(dx,dy);
   const kick=320*(1-distance/shockRange)**1.5/(p.value?2+p.value:1);
   if(p.remaining>0) {
@@ -295,9 +316,10 @@ function advanceSupernovas(dt) {
   while(supernovas.length && supernovas[0].age>=novaLife) supernovas.shift();
 }
 function reset(preview = false) {
-  modifiers=progress.begin(survival);
+  modifiers=progress.begin(survival,chaos);
+  const initial=chaos?chaosSystem(round):survival?survivalStart:levels[level];
   if(preview && playback==='idle' && !pickedSong) {
-    selectedTrack=survival?0:soundtrack.findIndex(song=>song.title===levels[level].track);
+    selectedTrack=survival?0:soundtrack.findIndex(song=>song.title===initial.track);
     showPlayer();
   }
   score=scoreRemainder=wave=noticeUntil=0;
@@ -307,10 +329,10 @@ function reset(preview = false) {
   $('record').textContent=`Best ${formatScore(progress.best(level).score)}`;
   fractionalMass=0;
   payout=0;
-  const initial=survival?survivalStart:levels[level];
   mass = initial.player;
   core = initial.core;
   elapsed = 0;
+  starField.x=starField.y=0;
   particles = [];
   $('level').selectedIndex = level;
   angle = -.66; speed = coast; finish = 0;
@@ -321,18 +343,21 @@ function reset(preview = false) {
   scorePops = [];
   supernovas = [];
   for (const bh of [player,centerBH]) Object.assign(bh,{dx:0,dy:0,vx:0,vy:0,x:0,y:0});
+  prepareSystem(initial);
+  if(eight) angle=0;
   placePair();
-  prepareSystem();
-  history = Array.from({length:70}, (_,j) => ({
+  positionSystem();
+  positionEscorts();
+  history = Array.from({length:70}, (_,j) => eight?eightPoint(angle-j*.006):({
     x:orbit*cos(angle-j*.012),y:orbit*sin(angle-j*.012)
   }));
   matter = [];
   next = 0;
-  $('systemName').textContent=system ? `${level+1} · ${system.name}` : '';
+  $('systemName').textContent=system ? `${chaos?'Chaos '+round:level+1} · ${system.name}` : '';
   $('systemName').hidden=!system;
   if(system) {
     const units=document.createElement('small');
-    units.textContent=`1 unit = ${system.unit.toLocaleString('en-US')} M☉`;
+    units.textContent=chaos?`Best streak: ${progress.best(level).streak??0}`:`1 unit = ${system.unit.toLocaleString('en-US')} M☉`;
     $('systemName').append(units);
   }
   if(!preview) launch(true);
@@ -359,26 +384,26 @@ function grow(playerGain,coreGain,percent=100) {
   checkContact();
 }
 function mode(value) {
-  const fromLaunch=(zooming()||state==='revealing') && value==='playing';
+  const fromLaunch=(zooming()||state==='revealing'||state==='ejecting') && value==='playing';
   if(state==='ready' && value!=='ready') galaxy.dismiss();
   state = value;
   mixer(false);
   mix?.mode(value);
   syncAudio();
   document.body.dataset.state = value;
-  document.body.dataset.mode=survival?'survival':'campaign';
-  if(!fromLaunch) held.clear();
+  document.body.dataset.mode=currentMode();
+  if(!fromLaunch && value!=='ejecting') held.clear();
   const playing = value === 'playing', paused = value === 'paused';
-  const transition=zooming()||value==='revealing';
+  const transition=zooming()||value==='revealing'||value==='ejecting';
   const ended=value==='won'||value==='lost';
   const final = level===levels.length-1;
-  $('campaign').setAttribute('aria-pressed',String(!survival));
-  $('survival').setAttribute('aria-pressed',String(survival));
-  $('menuRecord').textContent=$('record').textContent;
+  for(const id of modes) $(id).setAttribute('aria-pressed',String(id===currentMode()));
+  $('menuRecord').textContent=chaos?`Best streak ${progress.best(level).streak??0}`:$('record').textContent;
   $('menu').hidden=!(ended||paused);
   $('modes').inert=transition;
-  $('level').hidden=survival;
-  $('endless').hidden=!survival;
+  $('level').hidden=survival||chaos;
+  $('endless').hidden=!survival&&!chaos;
+  $('endless').textContent=chaos?'Chaos':'Survival';
   $('level').disabled = playing || transition || value==='merge';
   $('restart').hidden = value === 'ready'||transition;
   $('plasma').hidden = true;
@@ -389,36 +414,47 @@ function mode(value) {
     $('record').textContent=`Best ${formatScore(best.score)}`;
     $('results').textContent=`Score ${formatScore(score)} · Best ${formatScore(best.score)}`;
     if(survival) $('results').textContent+=` · Longest ${clockText(best.time)}`;
+    if(chaos) $('results').textContent+=` · Streak ${round-(value==='won'?0:1)} · Best ${best.streak}`;
   }
   if(!$('reward').hidden) $('reward').textContent=`◆ +${payout} Flux · Upgrades →`;
-  $('start').hidden = playing || value === 'merge';
+  $('start').hidden = playing || value === 'merge'||value==='ejecting';
   $('start').inert=transition;
   $('start').querySelector('span').textContent = paused ? 'Resume' : value === 'ready'||transition ? 'Start orbit' :
+    chaos ? (value==='won'?`System ${round+1} →`:'New run') :
     survival ? 'Try again' : value==='won' ? (final ? 'Play again' : `Level ${level+2} →`) : 'Retry level';
   $('pause').disabled = !(playing || paused);
   $('pause').setAttribute('aria-label', paused ? 'Resume' : 'Pause');
   $('symbol').setAttribute('d', paused ? 'M8 6l9 6-9 6Z' : 'M8 5v14M16 5v14');
-  $('status').textContent = ({ready:'System ready',playing:'Tracking',paused:'Paused',merge:'Merging',won:'Core absorbed',lost:'Signal lost'})[value];
-  $('message').textContent = ({won:final?'Chapter 1 complete':`${levels[level].name} complete`,
-    lost:survival?`Survived ${clockText(elapsed)}`:defeatedByRival?'Rival absorbed you':`Level ${level+1} · Signal lost`,
-    paused:survival?'Survival paused':`Level ${level+1} · Orbit paused`})[value] || '';
+  $('status').textContent = ({ready:'System ready',playing:'Tracking',paused:'Paused',merge:'Merging',ejecting:'Ejection',won:'Core absorbed',lost:'Signal lost'})[value];
+  $('message').textContent = ({won:chaos?`System ${round} cleared`:final?'Campaign complete':`${levels[level].name} complete`,
+    lost:survival?`Survived ${clockText(elapsed)}`:defeatedByRival?'Rival absorbed you':chaos?`System ${round} · Signal lost`:`Level ${level+1} · Signal lost`,
+    paused:chaos?`System ${round} · Chaos paused`:survival?'Survival paused':`Level ${level+1} · Orbit paused`})[value] || '';
   if(playing && system && !elapsed) announce(system.lesson,4.5);
   else if(playing) objective();
   $('hint').textContent = ended ? `You ${mass.toFixed(3)} · ${defeatedByRival?'Rival':'Core'} ${(defeatedByRival?rival.mass:core).toFixed(3)}` :
     'Hold to accelerate · Release to coast';
+  if(ended && eight?.ejected) {
+    $('status').textContent='Ejection';
+    $('message').textContent=value==='won'?'Last rival ejected':'You were ejected';
+    $('hint').textContent=value==='won'?'Last black hole standing':'Stay inside the red boundary';
+  }
+  if(value==='ejecting') $('hint').textContent='';
 }
 function start(restart = false) {
-  if(zooming()||state==='revealing') return;
+  if(zooming()||state==='revealing'||state==='ejecting') return;
   if (!restart && (state === 'playing' || state === 'merge')) return;
   enableAudio();
   const entering=state==='ready';
-  const advancing=!restart && state==='won' && level<levels.length-1;
+  const advancing=!restart && state==='won' && (chaos||level<levels.length-1);
   if(advancing) {
     // The remnant is the new player viewed at the previous system's scale.
-    reveal={radius:radius(mass+core),phase:contactAngle+speed*1.3+1.7,time:0,
+    reveal={radius:radius(eight?.ejected?mass:mass+core),phase:contactAngle+speed*1.3+1.7,time:0,
       duration:reducedMotion.matches ? .35 : 2.6};
   }
-  if (!restart && state==='won') level=(level+1)%levels.length;
+  if(chaos) {
+    if(advancing) round++;
+    else if(restart || state!=='paused') round=1;
+  } else if (!restart && state==='won') level=(level+1)%levels.length;
   if(!restart && state==='won') paintRadar();
   if (restart || state !== 'paused') reset();
   if(entering) launchProgress=0;
@@ -433,17 +469,19 @@ $('start').onclick = () => start();
 $('menu').onclick=()=>{
   // Keep the current orbit or merger visible until the galaxy covers it.
   launchProgress=1;
+  round=1;
   mode('returning');
 };
-function chooseMode(endurance) {
-  if(survival===endurance || state!=='ready') return;
-  survival=endurance;
+function chooseMode(id) {
+  if(currentMode()===id || state!=='ready') return;
+  survival=id==='survival';
+  chaos=id==='chaos';
+  round=1;
   paintRadar();
   reset(true);
   mode('ready');
 }
-$('campaign').onclick=()=>chooseMode(false);
-$('survival').onclick=()=>chooseMode(true);
+for(const id of modes) $(id).onclick=()=>chooseMode(id);
 $('upgrades').onclick=$('reward').onclick=()=>{
   if(state==='playing') pause();
   mixer(false);
@@ -470,7 +508,8 @@ window.onkeydown = e => {
   if(e.target===$('level')) return;
   if(state==='ready' && (e.code==='ArrowLeft'||e.code==='ArrowRight')) {
     e.preventDefault();
-    chooseMode(e.code==='ArrowRight');
+    const next=modes.indexOf(currentMode())+(e.code==='ArrowRight'?1:-1);
+    chooseMode(modes[(next+modes.length)%modes.length]);
     return;
   }
   if(e.target.matches('#menu,#upgrades,#reward,#menuNova') && e.code==='Space') return;
@@ -486,7 +525,7 @@ window.onkeyup = e => { if (e.code === 'Space') held.delete('space'); };
 window.onpointerdown = e => {
   if (e.target.closest('#mixer')) return;
   if (!e.target.closest('#music') && !$('mixer').hidden) mixer(false);
-  if ((state === 'playing'||state==='launching'||state==='revealing') && !e.target.closest('button,select') && e.button === 0) held.add(e.pointerId);
+  if ((state === 'playing'||state==='launching'||state==='revealing'||state==='ejecting') && !e.target.closest('button,select') && e.button === 0) held.add(e.pointerId);
 };
 window.onpointerup = window.onpointercancel = e => held.delete(e.pointerId);
 
@@ -502,6 +541,7 @@ function collect(j) {
 }
 function checkContact() {
   if(state!=='playing') return;
+  if(eight) return checkEightContact();
   if(rival) {
     checkRival();
     if(state!=='playing') return;
@@ -511,7 +551,7 @@ function checkContact() {
 }
 function finishRun(other) {
   contactAngle=Math.atan2(player.y-other.y,player.x-other.x);
-  payout=progress.finish(!defeatedByRival && mass>core,level,score,elapsed);
+  payout=progress.finish(!defeatedByRival && mass>core,level,score,elapsed,round);
   mode('merge');
 }
 function burst(x,y,color) {
@@ -527,6 +567,7 @@ function emitDust(p,age=0) {
 // The controlled orbit loses separation slowly at first, then spirals in.
 // Split the *relative* displacement so even flybys keep the barycenter fixed.
 function placePair() {
+  if(eight) return placeEight();
   // Both modes spiral inward with time. In Survival each unit gained by
   // either hole advances that same spiral by another 1.5 seconds.
   const growth=mass+core-survivalStart.player-survivalStart.core;
@@ -545,12 +586,21 @@ function placePair() {
 }
 
 function perturb(bh,dt) {
-  let ax=-12*bh.dx-4*bh.vx, ay=-12*bh.dy-4*bh.vy;
+  // Progressively relax the lane assist before Crossroads. Close flybys
+  // and the satellite can pull the later orbits farther off their tracks.
+  const assist=survival?1:1-level*.115;
+  const damping=4*Math.sqrt(assist);
+  let ax=-12*assist*bh.dx-damping*bh.vx, ay=-12*assist*bh.dy-damping*bh.vy;
   // Most of the mutual attraction is balanced by orbital motion.
   const other=bh===player ? centerBH : player;
   const dx=other.x-bh.x,dy=other.y-bh.y;
   const mutual=.28*gravity*(other===player ? mass : core)/(dx*dx+dy*dy)**1.5;
   ax+=dx*mutual; ay+=dy*mutual;
+  if(rival) {
+    const x=rival.x-bh.x,y=rival.y-bh.y;
+    const pull=gravity*rival.mass/(x*x+y*y+65**2)**1.5;
+    ax+=x*pull; ay+=y*pull;
+  }
   for(const p of matter) {
     const x=p.x-bh.x,y=p.y-bh.y;
     const d2=x*x+y*y+45**2;
@@ -560,14 +610,26 @@ function perturb(bh,dt) {
   bh.vx+=ax*dt; bh.vy+=ay*dt;
   bh.dx+=bh.vx*dt; bh.dy+=bh.vy*dt;
   const distance=hypot(bh.dx,bh.dy);
-  if(distance>36) {
-    const k=36/distance;
+  const limit=36+24*(1-assist);
+  if(distance>limit) {
+    const k=limit/distance;
     bh.dx*=k; bh.dy*=k;
     bh.vx*=.7; bh.vy*=.7;
   }
 }
 
 function fall(p,dt) {
+  if(p.stream) {
+    if(hypot(p.x-player.x,p.y-player.y)>playerRadius()+20 &&
+       hypot(p.x-centerBH.x,p.y-centerBH.y)>coreRadius()+14) {
+      p.age+=dt;
+      p.r-=p.v*dt;
+      p.a+=p.spin*dt;
+      polarPosition(p);
+      return;
+    }
+    p.stream=false;
+  }
   if (p.remaining>0) {
     p.remaining=Math.max(0,p.remaining-dt);
     p.r=300+p.v*p.remaining+p.extra*(p.remaining/p.approach)**2;
@@ -583,7 +645,7 @@ function fall(p,dt) {
   const px=player.x-p.x,py=player.y-p.y;
   const dc2=cx*cx+cy*cy+100,dp2=px*px+py*py+100;
   const corePull=gravity*core/dc2;
-  const playerPull=gravity*mass/dp2;
+  const playerPull=gravity*mass/dp2*modifiers.pull/100;
   // A dissipative capture: grains inside the stronger local well circularize
   // in its moving frame, then lose angular momentum and spiral inward.
   if (!p.value && !p.bound && playerPull>corePull*2 &&
@@ -811,6 +873,7 @@ function step(dt) {
   while(scorePops.length && clock-scorePops[0].last>=popLife) scorePops.shift();
   for (const p of sparks) { p.life-=dt; p.x+=p.dx*dt; p.y+=p.dy*dt; }
   sparks = sparks.filter(p=>p.life>0);
+  if(state==='ejecting') return advanceEjection(dt);
   if (state === 'merge') {
     finish = Math.min(1, finish+dt/2.6);
     if (finish === 1) mode(!survival && !defeatedByRival && mass>core?'won':'lost');
@@ -818,21 +881,36 @@ function step(dt) {
   if (state !== 'playing') return;
   const previousTime=elapsed;
   elapsed += dt;
+  // Follow the orbit loosely so a close pass never jerks the background.
+  const follow=1-Math.exp(-dt/.48);
+  starField.x+=(player.x-starField.x)*follow;
+  starField.y+=(player.y-starField.y)*follow;
   if(survival && Math.floor(elapsed)>Math.floor(previousTime)) {
     award(timeBonus(),modifiers.time);
   }
-  const response = held.size ? boostTime() : 1/14;
-  speed += ((held.size ? boost : coast)-speed)*(1-Math.exp(-dt/response));
-  angle += dt*speed;
   const oldX=player.x,oldY=player.y;
-  perturb(centerBH,dt);
-  perturb(player,dt);
+  if(eight) {
+    const previousGuide=eight.guide;
+    integrateOrbit(eight,dt,held.size>0);
+    if(previousGuide>.35 && eight.guide<=.35) announce('Orbit destabilizing · Follow the amber path',3);
+    speed=eight.speed;
+    angle=eight.guide>.12?eight.phase:Math.atan2(eight.bodies[0].y,eight.bodies[0].x);
+  } else {
+    const response = held.size ? boostTime() : 1/14;
+    speed += ((held.size ? boost : coast)-speed)*(1-Math.exp(-dt/response));
+    angle += dt*speed;
+    perturb(centerBH,dt);
+    perturb(player,dt);
+  }
   placePair();
   if(companions.length || rival) positionSystem();
   // Count crossed thousandths so the passive gain tracks simulation time.
   const baseline=survival ? 0 : passiveCoreMass(elapsed)-passiveCoreMass(previousTime);
-  if(baseline) grow(0,baseline);
-  else checkContact();
+  if(baseline) {
+    // Apply both opponents' gains before grow checks for contact.
+    if(chaos && rival) feedRival(baseline);
+    grow(0,baseline);
+  } else checkContact();
   if(state!=='playing') return;
   player.motionX=(player.x-oldX)/dt;
   player.motionY=(player.y-oldY)/dt;
@@ -844,6 +922,7 @@ function step(dt) {
   }
   advanceStar(dt);
   if(state!=='playing') return;
+  if(system?.disk) supplyDisk(dt);
   sweepClouds(dt);
   if(state!=='playing') return;
   for (let j=matter.length-1;j>=0;j--) {
@@ -866,7 +945,8 @@ function step(dt) {
       burst(x,y,rivalColor);
       mix?.impact(true);
       feedRival(p.value*45);
-      checkRival();
+      if(eight) placeEight();
+      checkContact();
     } else if(p.tidal && !p.remaining && (p.r<orbit+48 || hypot(x-player.x,y-player.y)<88)) {
       matter.splice(j,1);
       fragment(p);
@@ -899,19 +979,58 @@ function resize() {
   canvas.width=backdrop.width=W*ratio; canvas.height=backdrop.height=H*ratio;
   paintRadar();
 }
+// Bake seamless depth layers once per palette. Keep the stars independent
+// of gameplay randomness, viewport size and the stationary radar markings.
+function bakeStars(color) {
+  if(starField.color===color) return;
+  starField.color=color;
+  let seed=713;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  starField.layers=[.16,.46,1].map((depth,j)=>{
+    const tile=document.createElement('canvas');
+    tile.width=tile.height=1024;
+    const c=tile.getContext('2d');
+    for(let i=0;i<[1250,510,145][j];i++) {
+      const x=rand()*1024,y=rand()*1024;
+      const size=.35+depth*(.4+rand()**3*1.05);
+      c.globalAlpha=(.18+rand()*.53)*(.55+depth*.45);
+      // Wrap halos that straddle a tile edge.
+      const star=(u,v)=>{
+        if(size>1.2) glow(c,u,v,size*4,color+'66');
+        disk(c,u,v,size,color);
+      };
+      star(x,y);
+      const dx=x<8?1024:x>1016?-1024:0,dy=y<8?1024:y>1016?-1024:0;
+      if(dx) star(x+dx,y);
+      if(dy) star(x,y+dy);
+      if(dx&&dy) star(x+dx,y+dy);
+    }
+    return {depth,pattern:ctx.createPattern(tile,'repeat')};
+  });
+}
+function drawStars() {
+  const motion=reducedMotion.matches?0:1;
+  const zoom=Math.max(.65,Math.min(1.3,scale));
+  ctx.save();
+  ctx.globalCompositeOperation='lighter';
+  for(const {depth,pattern} of starField.layers) {
+    const x=depth*motion*(-elapsed*6-starField.x*.095);
+    const y=depth*motion*(elapsed*2.4-starField.y*.095);
+    ctx.setTransform(ratio*zoom,0,0,ratio*zoom,(cx+x*zoom)*ratio,(cy+y*zoom)*ratio);
+    ctx.fillStyle=pattern;
+    ctx.fillRect(-cx/zoom-x,-cy/zoom-y,innerWidth/zoom,innerHeight/zoom);
+  }
+  ctx.restore();
+}
 function paintRadar() {
   const W=innerWidth,H=innerHeight;
   bg.setTransform(ratio,0,0,ratio,0,0);
-  bg.fillStyle=survival?'#060b1b':'#020e0e'; bg.fillRect(0,0,W,H);
+  bg.fillStyle=chaos?'#19090c':survival?'#060b1b':'#020e0e'; bg.fillRect(0,0,W,H);
   bg.translate(cx,cy);
   bg.scale(scale,scale);
   const w=W/scale,h=H/scale;
-  glow(bg,0,0,570,survival?'#383d9088':levels[level].sky);
-  for(let i=0;i<2400;i++) {
-    bg.globalAlpha=random()*.6;
-    disk(bg,(random()-.5)*w,(random()-.5)*h,random()**4*1.2+.3,survival?'#bbcaff':'#95ffdd');
-  }
-  bg.globalAlpha=1;
+  glow(bg,0,0,570,chaos?'#a92b20aa':survival?'#383d9088':levels[level].sky);
+  bakeStars(chaos?'#ffcd84':survival?'#bbcaff':'#95ffdd');
   for(let i=0;i<w;i+=40) for(const x of i?[i,-i]:[0]) {
     line(bg,x,-h,x,h,'#327c6a38',.8);
     for(let y=-Math.ceil(h/80)*80;y<h;y+=80) if(x%80===0) {
@@ -939,6 +1058,7 @@ function paintRadar() {
   }
 }
 function drawTracks() {
+  if(eight) return drawEight();
   const inner=separation-orbit;
   ctx.setLineDash([5,6]);
   ring(ctx,0,0,inner,'#70ffcdab',1.4);
@@ -980,7 +1100,13 @@ function singularity(r,color,opacity=1) {
 }
 function comet(p,opacity=1) {
   ctx.save();
-  if (finish===0 && p.r>orbit+16 && !(p.age>1.3)) {
+  if(eight?.guide>.12 && p.bendPhase!=null && finish===0 && p.r>orbit+16 && p.age<1.3) {
+    const aim=eightPoint(p.bendPhase);
+    ctx.setLineDash([2,5]);
+    line(ctx,aim.x,aim.y,p.x,p.y,'#baffed88');
+    ctx.setLineDash([]);
+    ring(ctx,aim.x,aim.y,5,'#e1fff8',1.5);
+  } else if (!eight && finish===0 && p.r>orbit+16 && !(p.age>1.3)) {
     const intercept=p.intercept ?? p.a+p.spin*(p.r-orbit)/p.v;
     ctx.save();
     ctx.rotate(intercept);
@@ -1245,8 +1371,9 @@ function drawSupernova(wave) {
 function drawNova(n) {
   const pulse=sin(clock*6);
   ctx.save();
-  if(!n.bound && n.r>orbit+16 && n.age<1.3) {
-    const x=orbit*cos(n.intercept),y=orbit*sin(n.intercept);
+  if(!n.bound && n.r>orbit+16 && n.age<1.3 && (!eight || (eight.guide>.12 && n.bendPhase!=null))) {
+    const {x,y}=eight ? eightPoint(n.bendPhase) :
+      {x:orbit*cos(n.intercept),y:orbit*sin(n.intercept)};
     ctx.setLineDash([4,5]);
     line(ctx,x,y,n.x,n.y,'#ff93eccc',1.5);
     ctx.setLineDash([]);
@@ -1322,8 +1449,8 @@ function drawReveal() {
   const move=smooth(t), still=reducedMotion.matches;
   const startZoom=reveal.radius/playerRadius();
   const zoom=still ? 1 : startZoom**(1-move);
-  const turn=still ? 0 : (reveal.time-reveal.duration)*coast;
-  const a=angle+turn, dx=orbit*cos(a),dy=orbit*sin(a);
+  const turn=still||eight ? 0 : (reveal.time-reveal.duration)*coast;
+  const a=angle+turn, dx=eight?player.x:orbit*cos(a),dy=eight?player.y:orbit*sin(a);
   // Start tracking the remnant, then let the camera settle on the
   // new barycenter. At the handoff both bodies are moving at coast speed.
   const x=dx*move,y=dy*move;
@@ -1342,7 +1469,13 @@ function drawReveal() {
   drawTrail(move);
   ctx.restore();
   ctx.save();
-  ctx.translate(x-separation*zoom*cos(a),y-separation*zoom*sin(a));
+  if(eight) {
+    ctx.translate(x+(rival.x-dx)*zoom,y+(rival.y-dy)*zoom);
+    singularity(radius(rival.mass)*zoom,rivalColor,move);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(x+(centerBH.x-dx)*zoom,y+(centerBH.y-dy)*zoom);
+  } else ctx.translate(x-separation*zoom*cos(a),y-separation*zoom*sin(a));
   if(still) ctx.globalAlpha=move;
   singularity(coreRadius()*zoom,mint,still?move:1);
   ctx.restore();
@@ -1373,8 +1506,8 @@ function drawMerger() {
     ctx.restore();
   }
   ctx.save();
-  const contactOrbit=defeatedByRival?hypot(player.x-other.x,player.y-other.y)*otherMass/(mass+otherMass):orbit;
-  if(defeatedByRival) {
+  const contactOrbit=defeatedByRival||eight?hypot(player.x-other.x,player.y-other.y)*otherMass/(mass+otherMass):orbit;
+  if(defeatedByRival||eight) {
     ctx.translate((player.x-contactOrbit*cos(contactAngle))*(1-close),
       (player.y-contactOrbit*sin(contactAngle))*(1-close));
   }
@@ -1463,13 +1596,24 @@ function draw() {
   }
   ctx.setTransform(1,0,0,1,0,0);
   ctx.drawImage(backdrop,0,0);
+  drawStars();
   if(state==='revealing') return drawReveal();
   ctx.setTransform(scale*ratio,0,0,scale*ratio,cx*ratio,cy*ratio);
   if(zooming()&&!reducedMotion.matches) {
     const zoom=.2+.8*smooth((launchProgress-.44)/.56);
     ctx.scale(zoom,zoom);
   }
-  if(finish===0) drawPair();
+  ctx.save();
+  if(state==='ejecting') drawEjection();
+  else if(eight?.ejected==='core') drawPlayer(0,0,playerRadius());
+  else if(eight?.ejected==='player') {
+    ctx.save();
+    ctx.translate(centerBH.x,centerBH.y);
+    singularity(coreRadius(),mint);
+    ctx.restore();
+    if(rival) drawRival();
+  }
+  else if(finish===0) drawPair();
   else drawMerger();
   for(const p of sparks) {
     ctx.globalAlpha=Math.min(1,p.life*3);
@@ -1477,6 +1621,7 @@ function draw() {
   }
   ctx.globalAlpha=1;
   drawScorePops();
+  ctx.restore();
   if(zooming()) galaxy.draw(galaxyTime,launchProgress,reducedMotion.matches);
 }
 reset(true); mode('ready'); resize();
@@ -1484,7 +1629,9 @@ let last=performance.now(), accumulator=0, second=-1;
 function frame(now) {
   accumulator+=Math.min(.1,(now-last)/1000); last=now;
   while(accumulator>=1/120) { step(1/120); accumulator-=1/120; }
-  mix?.update(mass,core,separation-playerRadius()-coreRadius(),angle);
+  const gap=separation-playerRadius()-coreRadius();
+  const nearest=eight && rival?Math.min(gap,hypot(player.x-rival.x,player.y-rival.y)-playerRadius()-radius(rival.mass)):gap;
+  mix?.update(mass,core,nearest,eight?Math.atan2(player.y,player.x):angle);
   if(second!==Math.floor(elapsed)) {
     second=Math.floor(elapsed);
     document.querySelector('time').textContent='T+ '+clockText(second);
