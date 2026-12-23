@@ -155,9 +155,17 @@ const evaporation=(()=>{
     const message=$('message');
     message.classList.toggle('combo',showCombo || (opening && !grip));
     if(message.textContent===text) return;
-    message.textContent=text;
-    if(showCombo && !reducedMotion.matches)
-      message.animate({transform:['scale(1.55)','scale(1)']},{duration:250,easing:'ease-out'});
+    if(!showCombo || reducedMotion.matches) {
+      message.textContent=text;
+      return;
+    }
+    // Scaling the full-width status row expands the mobile viewport.
+    // Replacing the label also removes its animation when the next aim starts.
+    const label=document.createElement('span');
+    label.style.display='inline-block';
+    label.textContent=text;
+    message.replaceChildren(label);
+    label.animate({transform:['scale(1.55)','scale(1)']},{duration:250,easing:'ease-out'});
   }
   function updateMeters() {
     const loss=mass>0 ? drain() : 0;
