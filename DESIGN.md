@@ -186,9 +186,11 @@ two bodies until contact or ejection. Ties lose. Pay out only at the end of the 
 The outer radar ring (285 world units) marks the ejection limit. It turns
 red on approach. Crossing it eliminates a body without transferring mass
 or awarding catch points. Lose if ejected; win if the last rival is ejected.
-Freeze play for a 3-second slingshot before showing results or resuming
-with the remaining pair. Reduced motion skips the pullback and trail and
-uses a 0.55-second exit. A terminal exit locks in its reward at crossing.
+Keep the escaping body's velocity and integrate its flight under gravity.
+Over 1.8 seconds its gravitational influence tapers to zero, smoothly
+recentering the radar on the survivors. The remaining pair stays playable
+throughout. Reduced motion fades the departing body earlier. A terminal
+exit locks in its reward at crossing while the bodies coast into results.
 If a merger cancels angular momentum, boost adds a minimum turn rate
 that ramps up to 1.728 radians per second. It preserves the pair's radial
 motion and leaves faster natural rotation alone.

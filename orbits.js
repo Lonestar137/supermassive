@@ -24,14 +24,19 @@ function createOrbit() {
   return sim;
 }
 
-function centerOrbit(sim) {
+// A body outside the ring no longer collides or feeds. Keep integrating its
+// trajectory while its contribution to gravity and the radar center tapers.
+const orbitBodies=sim=>sim.departing ? [...sim.bodies,sim.departing] : sim.bodies;
+const gravityMass=b=>b.m*(b.influence??1);
+function centerOrbit(sim,bodies=orbitBodies(sim)) {
   let x=0,y=0,vx=0,vy=0,total=0;
-  for(const b of sim.bodies) {
-    total+=b.m;
-    x+=b.m*b.x; y+=b.m*b.y;
-    vx+=b.m*b.vx; vy+=b.m*b.vy;
+  for(const b of bodies) {
+    const m=gravityMass(b);
+    total+=m;
+    x+=m*b.x; y+=m*b.y;
+    vx+=m*b.vx; vy+=m*b.vy;
   }
-  for(const b of sim.bodies) {
+  for(const b of bodies) {
     b.x-=x/total; b.y-=y/total;
     b.vx-=vx/total; b.vy-=vy/total;
   }
@@ -79,7 +84,8 @@ function eightPoint(a) {
 }
 
 function integrateOrbit(sim,dt,boosting,forecast=0) {
-  const bodies=sim.bodies,[p,l,r]=bodies;
+  const bodies=orbitBodies(sim),[p,l]=sim.bodies;
+  const r=sim.ejected ? null : sim.bodies[2];
   sim.time+=dt;
   const response=boosting?boostTime():1/14;
   sim.speed+=((boosting?boost:coast)-sim.speed)*(1-Math.exp(-dt/response));
@@ -91,6 +97,10 @@ function integrateOrbit(sim,dt,boosting,forecast=0) {
   sim.guide=r ? (1-release)*(1-.5*smooth(Math.min(1,wear/90))) : 0;
   const g=sim.guide;
   for(const b of bodies) {
+    if(b.exitAge!=null) {
+      b.exitAge=Math.min(exitDuration,b.exitAge+dt);
+      b.influence=1-smooth(b.exitAge/exitDuration);
+    }
     b.ax=b.ay=0;
     for(const q of matter) {
       const x=q.x+q.vx*forecast-b.x,y=q.y+q.vy*forecast-b.y;
@@ -106,8 +116,8 @@ function integrateOrbit(sim,dt,boosting,forecast=0) {
     const a=bodies[i],b=bodies[j],x=b.x-a.x,y=b.y-a.y;
     const strength=i===0 ? 9500+22000*(1-g) : 5400;
     const k=strength/(x*x+y*y+35**2)**1.5;
-    a.ax+=x*k*b.m; a.ay+=y*k*b.m;
-    b.ax-=x*k*a.m; b.ay-=y*k*a.m;
+    a.ax+=x*k*gravityMass(b); a.ay+=y*k*gravityMass(b);
+    b.ax-=x*k*gravityMass(a); b.ay-=y*k*gravityMass(a);
   }
   if(r) {
     const dx=r.x-l.x,dy=r.y-l.y,d=hypot(dx,dy);
@@ -156,15 +166,16 @@ function integrateOrbit(sim,dt,boosting,forecast=0) {
     const d=hypot(b.x,b.y);
     const outward=d>210?Math.max(0,(b.vx*b.x+b.vy*b.y)/d):0;
     const cushion=7*g+(b===p?3.2*(1-g):0);
-    const edge=d>210 ? (Math.max(0,d-245)*48*g+outward*cushion)/d : 0;
+    const edge=d>210 && b.exitAge==null ? (Math.max(0,d-245)*48*g+outward*cushion)/d : 0;
     b.vx+=dt*(b.ax-b.x*edge-drag*b.vx);
     b.vy+=dt*(b.ay-b.y*edge-drag*b.vy);
     const limit=Math.min(1,(b===p?440:200)/hypot(b.vx,b.vy));
     b.vx*=limit; b.vy*=limit;
     b.x+=dt*b.vx; b.y+=dt*b.vy;
   }
-  centerOrbit(sim);
-  if(!r) assistRotation(sim,dt);
+  centerOrbit(sim,bodies);
+  if(!r && !sim.ejected) assistRotation(sim,dt);
+  if(sim.departing?.influence===0) sim.departing=null;
 }
 
 // After a merger, opposing momenta can cancel. Supply only the missing
@@ -182,10 +193,15 @@ function assistRotation(sim,dt) {
   if(minimum<=0 || missing<=0) return;
   const turn=sim.direction*missing*dt;
   const c=cos(turn),s=sin(turn);
+  // While the radar is tracking an exit, rotate around the pair's own
+  // center so thrust doesn't steer the departing body.
+  const weight=l.m/(p.m+l.m);
+  const cx=p.x-x*weight,cy=p.y-y*weight;
+  const cvx=p.vx-(p.vx-l.vx)*weight,cvy=p.vy-(p.vy-l.vy)*weight;
   for(const body of sim.bodies) {
-    const {x,y,vx,vy}=body;
-    body.x=x*c-y*s; body.y=x*s+y*c;
-    body.vx=vx*c-vy*s; body.vy=vx*s+vy*c;
+    const x=body.x-cx,y=body.y-cy,vx=body.vx-cvx,vy=body.vy-cvy;
+    body.x=cx+x*c-y*s; body.y=cy+x*s+y*c;
+    body.vx=cvx+vx*c-vy*s; body.vy=cvy+vx*s+vy*c;
   }
 }
 
@@ -208,108 +224,75 @@ function orbitContact(bodies) {
   }
 }
 
-const escapeRadius=285;
+const escapeRadius=285, exitDuration=1.8;
 const escaped=b=>b.x*b.x+b.y*b.y>=escapeRadius**2;
 
 function ejectBody(index) {
-  const bodies=eight.bodies;
+  const {bodies}=eight;
   const out=bodies[index];
-  const color=[amber,mint,rivalColor][index];
-  const heading=Math.atan2(out.y,out.x);
-  const tangent=out.vy*cos(heading)-out.vx*sin(heading);
-  const angle=heading+Math.atan2(tangent,220);
-  const still=reducedMotion.matches;
-  eight.flight={index,color,age:0,duration:still ? .55 : 3,still,
-    dx:cos(angle),dy:sin(angle)};
-  mode('ejecting');
-  mix?.eject(cos(angle),eight.flight.duration);
-  burst(out.x,out.y,color);
-  if(index===0 || bodies.length===2) {
-    const won=index!==0;
-    contactAngle=Math.atan2(player.y,player.x);
-    payout=progress.finish(won,level,score,elapsed,round);
-  }
-}
-
-function advanceEjection(dt) {
-  const {flight,bodies}=eight;
-  flight.age+=dt;
-  if(flight.age<flight.duration) return;
-  const {index}=flight;
-  eight.flight=null;
+  out.color=[amber,mint,rivalColor][index];
+  out.exitAge=0;
+  out.influence=1;
+  eight.guide=0;
+  mix?.eject(out.x/hypot(out.x,out.y),exitDuration);
   if(index===0 || bodies.length===2) {
     const won=index!==0;
     eight.ejected=won?'core':'player';
-    mode(won?'won':'lost');
+    contactAngle=Math.atan2(player.y,player.x);
+    payout=progress.finish(won,level,score,elapsed,round);
+    mode('ejecting');
     return;
   }
-  bodies.splice(index,1);
+  // Switch to live two-body play at the crossing. Keep the same position,
+  // velocity and trail in the moving frame, including when red takes over.
+  eight.departing=bodies.splice(index,1)[0];
   rival=null;
-  eight.guide=0;
   core=bodies[1].m;
   placeEight();
   updateHUD();
-  history.fill({x:player.x,y:player.y});
-  mode('playing');
   announce(index===1?'Core ejected · Red is now the core':'Rival ejected · One remains',4);
   checkContact();
 }
 
-// Freeze the physics at escape. Pull back for the windup, then accelerate
-// along the exit heading far enough to clear even a wide landscape viewport.
-function drawEjection() {
-  const {flight,bodies}=eight;
-  const {index,color,dx,dy,still}=flight;
-  const t=Math.min(1,flight.age/flight.duration);
-  const out=bodies[index],r=radius(out.m);
-  const wind=smooth(Math.min(1,t/.24));
-  const release=Math.max(0,(t-.2)/.8);
-  const settle=smooth(Math.max(0,(t-.55)/.45));
-  const zoom=still?1:1-.28*wind*(1-settle);
-  const edgeX=(dx>0?innerWidth-cx:cx)/scale;
-  const edgeY=(dy>0?innerHeight-cy:cy)/scale;
-  const distance=Math.min((edgeX/.72-Math.sign(dx)*out.x+r*3)/Math.abs(dx),
-    (edgeY/.72-Math.sign(dy)*out.y+r*3)/Math.abs(dy));
-  const travel=still?t*distance:16*wind+distance*release**2;
-  const x=out.x+dx*travel,y=out.y+dy*travel;
-  // The caller restores this transform after drawing sparks and score pops.
-  ctx.scale(zoom,zoom);
+// A terminal crossing locks the result, but the holes coast until separation.
+function advanceEjection(dt) {
+  integrateOrbit(eight,dt,false);
+  placeEight();
+  for(const p of matter) fall(p,dt);
+  for(const p of particles) fall(p,dt);
+  const won=eight.ejected==='core';
+  if(eight.bodies[won?1:0].influence===0) mode(won?'won':'lost');
+}
+
+function drawDeparture(b) {
+  const t=b.exitAge/exitDuration;
+  const opacity=reducedMotion.matches ? 1-smooth(Math.min(1,2*t)) : 1-smooth(Math.max(0,2*t-1));
+  if(!opacity) return;
   ctx.save();
-  drawMist();
-  drawClouds();
-  for(const p of matter) comet(p);
-  const remaining=mass+core+(rival?.mass??0)-out.m;
-  for(const [i,b] of bodies.entries()) {
-    if(i===index) continue;
-    const shift=still||!index?0:settle*out.m/remaining;
-    const bx=b.x+out.x*shift,by=b.y+out.y*shift;
-    if(!i) drawPlayer(bx,by,playerRadius());
-    else {
-      ctx.save();
-      ctx.translate(bx,by);
-      singularity(radius(b.m),i===1?mint:rivalColor);
-      ctx.restore();
-    }
-  }
-  if(!still) {
-    ctx.globalAlpha=(1-release)**2;
-    ring(ctx,out.x,out.y,r+release*240,color,4);
-    glow(ctx,out.x,out.y,r*3,color+'88');
-    ctx.globalCompositeOperation='lighter';
-    ctx.lineCap='round';
-    for(let i=0;i<22;i++) {
-      const length=travel*i/22;
-      ctx.globalAlpha=(1-i/22)*wind*(1-settle)*.36;
-      line(ctx,x-dx*length,y-dy*length,x-dx*(length+travel/22),
-        y-dy*(length+travel/22),color,r*1.6*(1-i/22));
-    }
-    ctx.globalCompositeOperation='source-over';
-    ctx.globalAlpha=1;
-  }
-  ctx.translate(x,y);
-  if(!index) drawPlayer(0,0,r);
-  else singularity(r,color);
+  ctx.translate(b.x,b.y);
+  ctx.globalAlpha=opacity;
+  singularity(radius(b.m),b.color,opacity);
   ctx.restore();
+}
+
+function drawEjection() {
+  const won=eight.ejected==='core';
+  const out=eight.bodies[won?1:0];
+  const fade=out.influence;
+  if(fade>0) {
+    drawMist(fade);
+    drawClouds(fade);
+    for(const p of matter) comet(p,fade);
+    drawDeparture(out);
+  }
+  if(won) drawPlayer(player.x,player.y,playerRadius());
+  else {
+    ctx.save();
+    ctx.translate(centerBH.x,centerBH.y);
+    singularity(coreRadius(),mint);
+    ctx.restore();
+    if(rival) drawRival();
+  }
 }
 
 function checkEightContact() {
@@ -338,7 +321,8 @@ function checkEightContact() {
 }
 
 function drawEight() {
-  const sim={...eight,bodies:eight.bodies.map(b=>({...b}))};
+  const sim={...eight,bodies:eight.bodies.map(b=>({...b})),
+    departing:eight.departing && {...eight.departing}};
   const p=sim.bodies[0],path=[p.x,p.y];
   const dt=1/60;
   // Cap distance as well as time so boosting never draws a whole loop.

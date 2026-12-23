@@ -15,4 +15,6 @@ supernova,Merger and asteroid breakup,sfx,Stellar detonation with a debris tail,
 nova-charge,Nova collapse,sfx,Inward magnetic sweep,mono WAV,Ghost Signal,generate
 nova-blast,Nova detonation,sfx,Stellar pressure wave with a descending resonant tail,mono WAV,Ghost Signal,generate
 nova,Multiplier and Flux rewards,sfx,Glassy rising fifth,mono WAV,Ghost Signal,generate
-boost,Thrust and launch and ejection,sfx,Short drive sweep,mono WAV,Ghost Signal,generate
+boost,Thrust and ejection,sfx,Short drive sweep,mono WAV,Ghost Signal,generate
+zoom-in,Start orbit,sfx,Rising rush through stardust with a low arrival pulse,mono WAV,Ghost Signal,generate
+zoom-out,Back to menu,sfx,Descending sweep into a distant radar tone,mono WAV,Ghost Signal,generate

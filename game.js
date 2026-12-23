@@ -24,6 +24,7 @@ const currentMode=()=>chaos?'chaos':survival?'survival':'campaign';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let launchProgress=0, galaxyTime=0;
 const zooming=()=>state==='launching'||state==='returning';
+const zoomDuration=()=>reducedMotion.matches ? .35 : 1.65;
 let reveal;
 let scorePops;
 let supernovas;
@@ -52,7 +53,7 @@ function enableAudio() {
     cue=0;
     showPlayer();
   });
-  audio.resume();
+  return audio.resume();
 }
 function startMenuMusic() {
   if(state!=='ready' || playback!=='idle' || !sound || document.hidden) return;
@@ -149,6 +150,28 @@ function mixer(open) {
   if(open) showPlayer();
 }
 $('music').onclick=()=>mixer($('mixer').hidden);
+function menuSound(semitones=0) {
+  if(!sound || !mix) return;
+  if(audio.state!=='running') audio.resume();
+  mix.select(semitones);
+}
+// Listen to actual selections, never to programmatic playback or HUD updates.
+document.addEventListener('click',e=>{
+  const button=e.target.closest('#mixer button,#catalog button,#music,#menuMusic,#sound');
+  if(!button) return;
+  const closing=button.matches('.refund,#stopTrack,[aria-expanded="false"],[aria-pressed="false"]');
+  menuSound(closing?-7:button.matches('.buy')?7:0);
+});
+document.addEventListener('change',e=>{
+  if(e.target.matches('#level,#tracks')) menuSound();
+});
+$('shop').addEventListener('close',()=>menuSound(-7));
+$('mixer').addEventListener('input',e=>{
+  const slider=e.target;
+  if(sound && slider.type==='range' && $('masterGain').valueAsNumber && $('effectsGain').valueAsNumber) {
+    mix?.tick(slider.valueAsNumber/Number(slider.max));
+  }
+});
 for(const slider of document.querySelectorAll('#volumes input')) {
   const key=`supermassive.${slider.id}`;
   const showValue=()=>{ slider.nextElementSibling.textContent=slider.value+'%'; };
@@ -432,15 +455,15 @@ function grow(playerGain,coreGain,percent=100) {
   checkContact();
 }
 function mode(value) {
-  const fromLaunch=(zooming()||state==='revealing'||state==='ejecting') && value==='playing';
+  const fromLaunch=(zooming()||state==='revealing') && value==='playing';
   if(state==='ready' && value!=='ready') galaxy.dismiss();
   state = value;
   mixer(false);
-  mix?.mode(value);
+  mix?.mode(value,zoomDuration());
   syncAudio();
   document.body.dataset.state = value;
   document.body.dataset.mode=currentMode();
-  if(!fromLaunch && value!=='ejecting') held.clear();
+  if(!fromLaunch) held.clear();
   const playing = value === 'playing', paused = value === 'paused';
   const transition=zooming()||value==='revealing'||value==='ejecting';
   const ended=value==='won'||value==='lost';
@@ -507,11 +530,14 @@ function start(restart = false) {
   if (restart || state !== 'paused') reset();
   if(entering) launchProgress=0;
   mode(entering?'launching':advancing?'revealing':'playing');
+  if(!entering) menuSound();
   if(playback==='idle') playSong(selectedTrack,cue);
 }
 function pause() {
-  if (state === 'playing') mode('paused');
-  else if (state === 'paused') start();
+  if (state === 'playing') {
+    mode('paused');
+    menuSound(-7);
+  } else if (state === 'paused') start();
 }
 $('start').onclick = () => start();
 $('menu').onclick=()=>{
@@ -528,12 +554,14 @@ function chooseMode(id) {
   paintRadar();
   reset(true);
   mode('ready');
+  menuSound([0,4,7][modes.indexOf(id)]);
 }
 for(const id of modes) $(id).onclick=()=>chooseMode(id);
 $('upgrades').onclick=$('reward').onclick=()=>{
-  if(state==='playing') pause();
+  if(state==='playing') mode('paused');
   mixer(false);
   progress.open();
+  menuSound(4);
 };
 $('level').onchange = () => {
   level = $('level').selectedIndex;
@@ -548,7 +576,7 @@ $('sound').onclick = () => {
   sound = !sound;
   syncAudio();
 };
-window.onblur = () => { if (state === 'playing') pause(); else mixer(false); };
+window.onblur = () => { if (state === 'playing') mode('paused'); else mixer(false); };
 window.onkeydown = e => {
   if($('shop').open) return;
   if(e.code==='Escape' && !$('mixer').hidden) { mixer(false); return; }
@@ -570,12 +598,21 @@ window.onkeydown = e => {
   else if (!e.repeat && e.code === 'KeyU') $('upgrades').click();
 };
 window.onkeyup = e => { if (e.code === 'Space') held.delete('space'); };
+const canThrust=()=>state==='playing'||state==='launching'||state==='revealing';
 window.onpointerdown = e => {
   if (e.target.closest('#mixer')) return;
   if (!e.target.closest('#music') && !$('mixer').hidden) mixer(false);
-  if ((state === 'playing'||state==='launching'||state==='revealing'||state==='ejecting') && !e.target.closest('button,select') && e.button === 0) held.add(e.pointerId);
+  if (canThrust() && !e.target.closest('button,select') && e.button === 0) held.add(e.pointerId);
 };
 window.onpointerup = window.onpointercancel = e => held.delete(e.pointerId);
+// On iOS a sustained touch can open the selection loupe even with touch-action
+// disabled. Keep pointer events for thrust and leave native controls alone.
+function suppressRadarCallout(e) {
+  if(e.cancelable && canThrust()) e.preventDefault();
+}
+canvas.addEventListener('touchstart',suppressRadarCallout,{passive:false});
+canvas.addEventListener('contextmenu',suppressRadarCallout);
+canvas.addEventListener('selectstart',suppressRadarCallout);
 
 const radius = value => 6 + value * .95;
 const playerRadius = () => radius(mass);
@@ -906,7 +943,7 @@ function step(dt) {
   if(state==='ready'||zooming()) {
     if(state==='ready') galaxy.step(dt);
     if(!reducedMotion.matches) galaxyTime+=dt;
-    const delta=dt/(reducedMotion.matches ? .35 : 1.65);
+    const delta=dt/zoomDuration();
     if(state==='launching') {
       launchProgress=Math.min(1,launchProgress+delta);
       if(launchProgress===1) mode('playing');
@@ -925,6 +962,8 @@ function step(dt) {
   sparks = sparks.filter(p=>p.life>0);
   if(state==='ejecting') return advanceEjection(dt);
   if (state === 'merge') {
+    // A second encounter can start while the first escape is still visible.
+    if(eight?.departing) integrateOrbit(eight,dt,false);
     finish = Math.min(1, finish+dt/2.6);
     if (finish === 1) mode(!survival && !defeatedByRival && mass>core?'won':'lost');
   }
@@ -1778,15 +1817,8 @@ function draw() {
     ctx.scale(zoom,zoom);
   }
   ctx.save();
-  if(state==='ejecting') drawEjection();
-  else if(eight?.ejected==='core') drawPlayer(0,0,playerRadius());
-  else if(eight?.ejected==='player') {
-    ctx.save();
-    ctx.translate(centerBH.x,centerBH.y);
-    singularity(coreRadius(),mint);
-    ctx.restore();
-    if(rival) drawRival();
-  }
+  if(eight?.departing) drawDeparture(eight.departing);
+  if(eight?.ejected) drawEjection();
   else if(finish===0) drawPair();
   else drawMerger();
   for(const p of sparks) {
@@ -1802,8 +1834,9 @@ reset(true); mode('ready'); resize();
 if(window.AudioContext) {
   // On a fresh visit the browser may suspend Web Audio until a gesture.
   // Start in the gesture itself too, since media playback may require it.
-  audio=new AudioContext();
-  audio.resume().then(startMenuMusic,()=>{ /* Wait for the first gesture. */ });
+  // Decode the launch sound even if playback is waiting for a first tap.
+  enableAudio().then(startMenuMusic,()=>{ /* Wait for the first gesture. */ });
+  syncAudio();
   canvas.addEventListener('pointerup',startMenuMusic);
   window.addEventListener('click',startMenuMusic);
   window.addEventListener('keydown',e=>{

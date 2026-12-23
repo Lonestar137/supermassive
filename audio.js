@@ -113,7 +113,7 @@ function createGameAudio(ac,advance,unavailable) {
   }
   load('particles',grains);
   load('plasma',plasma);
-  for(const name of ['matter','nova','nova-charge','nova-blast','supernova','boost']) load(name);
+  for(const name of ['zoom-in','zoom-out','matter','nova','nova-charge','nova-blast','supernova','boost']) load(name);
 
   function hit(name,volume,rate=1,time=ac.currentTime) {
     if(!clips[name]) return false;
@@ -259,7 +259,36 @@ function createGameAudio(ac,advance,unavailable) {
       voice(cues,now+.115,'sine',86,.09*urgency,.17,.008,0,0,48);
     }
   }
-  function mode(state) {
+  // Short glass taps and softer dial detents share the effects mix. Tie the
+  // pitch to the slider position and cap the rate on high-refresh touchscreens.
+  let tickAt=0;
+  function tick(position) {
+    const t=ac.currentTime;
+    if(t<tickAt) return;
+    tickAt=t+.052;
+    const note=520*2**(position*1.4);
+    voice(cues,t,'sine',note,.115,.063,.002,0,0,note*.79);
+    voice(cues,t,'noise',0,.07,.032,.001,2500);
+  }
+  function select(semitones=0) {
+    const t=ac.currentTime, note=hz(74+semitones);
+    voice(cues,t,'sine',note*.68,.17,.095,.002,0,0,note*.32);
+    voice(cues,t,'noise',0,.14,.041,.001,2100);
+    voice(cues,t+.009,'sine',note,.096,.155,.004);
+    voice(cues,t+.017,'sine',note*1.5,.043,.12,.003);
+  }
+  function zoom(inward,duration) {
+    const t=ac.currentTime, name=inward?'zoom-in':'zoom-out';
+    const clip=clips[name];
+    // A compact sweep also covers a first tap before decoding finishes.
+    if(clip && duration>=1) hit(name,.95,clip.duration/duration);
+    else {
+      voice(cues,t,'noise',0,.32,duration,duration*(inward?.55:.23),710);
+      voice(cues,t,'sine',inward?90:540,.14,duration,duration*.35,0,0,inward?540:90);
+    }
+    select(inward?0:-7);
+  }
+  function mode(state,zoomDuration=1.65) {
     // Retire scheduled hits as well as audible tails on pause or restart.
     if(state==='paused' || state==='returning' || state==='playing') {
       cues.gain.setTargetAtTime(0,ac.currentTime,.01);
@@ -272,7 +301,7 @@ function createGameAudio(ac,advance,unavailable) {
       beatAt=last;
       boostAt=last;
     }
-    if(state==='launching') hit('boost',.67,.56);
+    if(state==='launching' || state==='returning') zoom(state==='launching',zoomDuration);
     if(state==='won') reward(2);
     if(state==='merge') {
       const t=ac.currentTime;
@@ -284,7 +313,7 @@ function createGameAudio(ac,advance,unavailable) {
     }
   }
   return {
-    track,mode,update,impact,eject,supernova,reward,
+    track,mode,update,impact,eject,supernova,reward,select,tick,
     collapse(duration) {
       // The blast fires separately when the simulation reaches the flash.
       const charge=clips['nova-charge'];
