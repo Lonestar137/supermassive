@@ -60,6 +60,17 @@ function createGalaxy() {
     g.globalCompositeOperation='source-over';
     g.globalAlpha=.9;
     g.drawImage(image,-800,-800,1600,1600);
+    // Additive blending reveals even near-black corners as a rotating box.
+    // Feather the baked disc once, reaching zero before the texture boundary.
+    const rim=g.createRadialGradient(0,0,660,0,0,792);
+    rim.addColorStop(0,'#fff');
+    rim.addColorStop(.25,'#ffffffd7');
+    rim.addColorStop(.75,'#ffffff28');
+    rim.addColorStop(1,'#ffffff00');
+    g.globalCompositeOperation='destination-in';
+    g.globalAlpha=1;
+    g.fillStyle=rim;
+    g.fillRect(-800,-800,1600,1600);
   });
 
   const button=$('menuNova');
