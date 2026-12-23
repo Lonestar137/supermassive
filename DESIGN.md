@@ -150,7 +150,7 @@ uses its own `disk` record so it cannot overwrite an old Crossroads score.
 
 ## Survival — evaporation
 
-One amber black hole starts at the center with 12 mass. Thirteen particles
+One black hole with a green event horizon starts at the center with 12 mass. Thirteen particles
 drift in opposite directions on two rings. Grab one, swipe toward another
 and release to fire. A quick flick travels faster. Hold to slow the rings
 and preview bounces, splits and blast areas. Radiation continues while
@@ -203,6 +203,10 @@ seconds to return. Chained freezes share a six-second
 window. One full second of resumed radiation resets that window. The
 clock keeps running during a freeze.
 
+The guide only targets particles already on screen. A particle that
+appears while aiming joins the forecast. Once you release, newly spawned
+particles are off limits to that shot and all of its branches.
+
 All branches of a flick share one combo. Each ring slot can pay out once
 per flick, including echoes, beam hits and split shots. Fragments feed the
 hole as they arrive unless Antimatter absorbs the target immediately.
@@ -215,6 +219,11 @@ Before insulation, baseline radiation starts at 0.50 mass per second
 and doubles smoothly every minute. It reaches 2 mass per second after
 two minutes, 8 after four and 32 after six. Below 10 mass, the hole
 loses mass faster as it shrinks. At zero it evaporates and the run ends.
+
+The horizon has no accretion disk. Green sparks give way to a tight,
+rippling corona at 2 mass lost per second. As loss climbs, the same wisps
+reach farther from the rim. Insulation slows that expansion and Stasis
+stops the emissions, leaving a cyan rim.
 
 Survival retains its time bonus, records and score-based Flux. Previously
 purchased ranks apply to collision mass, starting mass, radiation resistance,

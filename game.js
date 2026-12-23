@@ -1248,6 +1248,9 @@ function singularity(r,color,opacity=1) {
     ctx.drawImage(plasma,-2.7,-2.7,5.4,5.4);
   } else glow(ctx,0,0,1.9*r,color+'aa');
   ctx.restore();
+  drawEventHorizon(r,color);
+}
+function drawEventHorizon(r,color) {
   disk(ctx,0,0,r,'#000405');
   ring(ctx,0,0,r,color,2.2);
   ring(ctx,0,0,r+.6,'#fffef3',.95);
@@ -1801,8 +1804,9 @@ function drawScorePops() {
     ctx.lineWidth=size*.26;
     const text='+'+(pop.mass ? pop.mass.toFixed(2) : formatScore(pop.points));
     ctx.strokeText(text,x,y);
-    ctx.fillStyle=pulse>.5?'#fff8d6':amber;
-    ctx.shadowColor=amber;
+    const color=survival?evaporation.green:amber;
+    ctx.fillStyle=pulse>.5?(survival?'#deffec':'#fff8d6'):color;
+    ctx.shadowColor=color;
     ctx.shadowBlur=ratio*(3+6*power);
     ctx.fillText(text,x,y);
     ctx.shadowBlur=0;

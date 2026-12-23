@@ -5,6 +5,8 @@
 const evaporation=(()=>{
   const rim=286, blastRadius=150, shardCount=20;
   const radiationDoublingSeconds=60;
+  const green='#56ff95';
+  let radiationTime;
   let layout, unlockedAt, freezeLimit;
   const {portal,mirror,stasis,echo,nova,catalyst,well,prism,antimatter,quasar}=beltColors;
   let catalog,roles,belts,stage,peak,links,frozenUntil,instantMass,instantPoints;
@@ -49,10 +51,12 @@ const evaporation=(()=>{
   }
   function reset() {
     if(!catalog) {
+      loadArt('hawking',image=>{art.hawking=image;});
       catalog=survivalCatalog(etchedFace);
       ({roles,belts}=catalog);
     }
     mass=survivalStart.player*modifiers.ice/100;
+    radiationTime=0;
     motes=[]; shots=[]; trails=[]; fizzles=[]; shards=[]; blasts=[]; links=[];
     grip=null;
     hits=best=combo=comboUntil=flash=endAge=hudTime=frozenUntil=freezeLimit=instantMass=instantPoints=0;
@@ -92,10 +96,11 @@ const evaporation=(()=>{
       const guest=lane>=3 && i%2===1;
       const tint=guest ? [cyan,violet,rose,blue][i>>1] :
         colors[(lane>=3?i>>1:i)%colors.length];
-      motes.push({lane,r,a,spin,tint,x:r*cos(a),y:r*sin(a),delay,guest,cycle:lane+i});
+      motes.push({lane,r,a,spin,tint,x:r*cos(a),y:r*sin(a),delay,guest,cycle:lane+i,spawnedAt:elapsed});
     }
   }
   function respawn(p) {
+    p.spawnedAt=elapsed;
     if(!p.guest || stage<4) return;
     const pool=[cyan,violet,rose,blue,copper,jade];
     if(stage===7) pool.push(mirror);
@@ -175,11 +180,13 @@ const evaporation=(()=>{
     $('you').textContent=mass.toFixed(2);
     $('yp').style.width=reserve()*100+'%';
     $('enemy').textContent=(loss?'−':'')+loss.toFixed(2);
-    $('cp').style.width=100*loss/(loss+2)+'%';
+    $('cp').style.width=100*intensity(loss)+'%';
     low=mass<4;
     document.body.classList.toggle('lowMass',low);
     if(state==='playing') hint();
   }
+  // The meter and the emission share a bounded scale even as loss doubles.
+  const intensity=loss=>loss/(loss+2);
   // A softened inverse-square term makes the last few units burn faster.
   // Use total play time so the baseline keeps climbing through Stasis.
   function drain() {
@@ -231,7 +238,7 @@ const evaporation=(()=>{
     const speed=age>=200 ? 900 : 900+Math.min(360,length*4)*(1-age/200);
     source.delay=respawnDelay(source);
     const origin={x:p.x,y:p.y,vx:dx*speed/length,vy:dy*speed/length,tint:p.tint};
-    const chain={spent:new Set([source]),origin,source,boost:0,count:0};
+    const chain={spent:new Set([source]),origin,source,boost:0,count:0,firedAt:elapsed};
     active.push({...origin,payload:p.tint,armed:p.armed,chain});
     source.armed=false;
   }
@@ -300,9 +307,12 @@ const evaporation=(()=>{
     if(preview) preview.hits.push({x:q.x,y:q.y,radius,instant});
     else shatter(shot,q,radius,instant);
   }
-  const eligible=(chain,q)=>available(q) && !chain.spent.has(q);
-  function gateFor(p,board) {
-    return board.find(other=>other!==p && other.tint===portal && !other.retiring);
+  // All branches, including delayed echoes, use the targets visible at release.
+  // A replacement in the same slot belongs to a new generation.
+  const targetable=(p,at)=>available(p) && p.spawnedAt<=at;
+  const eligible=(chain,q)=>targetable(q,chain.firedAt) && !chain.spent.has(q);
+  function gateFor(p,board,at=elapsed) {
+    return board.find(other=>other!==p && other.tint===portal && targetable(other,at));
   }
   function beam(x,y,a,chain,doubled) {
     const ux=cos(a),uy=sin(a), d=x*ux+y*uy;
@@ -366,7 +376,7 @@ const evaporation=(()=>{
 
     // A linked gate is reserved before processing a simultaneous blast.
     // It stays in the lane and does not award a second hit.
-    const exit=teleport && gateFor(q.tint===portal?q:chain.source,board);
+    const exit=teleport && gateFor(q.tint===portal?q:chain.source,board,chain.firedAt);
     if(exit) {
       chain.spent.add(exit);
       const jump={...center,toX:exit.x,toY:exit.y,color:portal.core,born:elapsed};
@@ -451,7 +461,8 @@ const evaporation=(()=>{
       p.a+=p.retiring?dt*3:drift*p.spin;
       if(p===grip?.p) continue;
       p.r=orbitRadius(p.lane,field);
-      if(p.delay>0 && (p.delay-=dt)<=0) respawn(p);
+      // Forecast the moving lanes without spawning targets into empty slots.
+      if(!preview && p.delay>0 && (p.delay-=dt)<=0) respawn(p);
       const x=p.r*cos(p.a),y=p.r*sin(p.a);
       if(!field.wells.length && !p.dx && !p.dy) {
         p.x=x; p.y=y;
@@ -485,7 +496,7 @@ const evaporation=(()=>{
       // angle, even at maximum flick speed.
       let target, t=1;
       for(const q of board) {
-        if(!available(q) || s.chain.spent.has(q)) continue;
+        if(!eligible(s.chain,q)) continue;
         const x=q.x-s.x,y=q.y-s.y;
         if(Math.abs(x)>radius+Math.abs(dx) || Math.abs(y)>radius+Math.abs(dy)) continue;
         const dot=x*dx+y*dy, len2=dx*dx+dy*dy;
@@ -561,12 +572,14 @@ const evaporation=(()=>{
       pop.mass+=gain; pop.last=clock; pop.y=-horizon();
       pop.centered=stage>=2;
     }
-    mass=Math.max(0,mass-dt*drain());
+    const loss=drain();
+    if(loss>0) radiationTime+=dt*(.65+1.3*intensity(loss));
+    mass=Math.max(0,mass-dt*loss);
     if(!mass) {
       updateMeters();
       payout=progress.finish(false,level,score,elapsed,round);
       mode('evaporating');
-      burst(0,0,amber);
+      burst(0,0,green);
       mix?.supernova();
     } else if(elapsed>=hudTime || gain) {
       updateMeters();
@@ -733,7 +746,7 @@ const evaporation=(()=>{
     ring(ctx,p.x,p.y,25,'#ffffff',2.2);
     if(p.tint===portal) {
       const exit=gateFor(p,motes);
-      if(exit && available(exit)) ring(ctx,exit.x,exit.y,25,portal.color,2.5);
+      if(exit) ring(ctx,exit.x,exit.y,25,portal.color,2.5);
     }
     if(hypot(dx,dy)<7) return;
     const {paths,hits,beams,wells,links}=forecast();
@@ -772,23 +785,49 @@ const evaporation=(()=>{
     }
     ctx.restore();
   }
-  function drawHorizon() {
-    const r=horizon();
-    // Warm photons escaping the horizon contrast with the cool infalling debris.
-    ctx.save();
-    ctx.globalCompositeOperation='lighter';
-    const color=elapsed<frozenUntil?stasis.color:low?'#ff604e':amber;
-    glow(ctx,0,0,90+flash*40,color+'52');
-    if(!reducedMotion.matches) for(let i=0;i<54;i++) {
-      const a=i*2.4+elapsed*.18, t=(i*.618+elapsed*(low?1.7:.85))%1;
-      const d=r+5+t*t*68;
-      ctx.globalAlpha=(1-t)**2;
-      line(ctx,d*cos(a),d*sin(a),(d+5)*cos(a),(d+5)*sin(a),color,2);
+  function drawRadiation(r,loss,power) {
+    if(art.hawking) {
+      // Sparks at 0.5/s, then the same moving filaments at three radial
+      // scales (2, 8 and 32/s). Matching frames keep the edges aligned.
+      const tile=art.hawking.width/16;
+      const phase=Math.max(0,Math.min(3,Math.log2(2*loss)/2));
+      const frame=reducedMotion.matches?0:Math.floor(radiationTime*16)%32;
+      const size=r*4.8-Math.max(0,r-36)*.85;
+      for(let i=Math.floor(phase);i<=Math.ceil(phase);i++) {
+        const weight=1-Math.abs(phase-i);
+        const index=i*32+frame;
+        ctx.globalAlpha=weight*(.64+.36*power);
+        ctx.drawImage(art.hawking,index%16*tile,Math.floor(index/16)*tile,tile,tile,
+          -size/2,-size/2,size,size);
+      }
     }
+    if(reducedMotion.matches) return;
+    // Outgoing photons extend past the glow. Fade in additional streams
+    // as losses mount, with a fixed upper bound on mobile draw calls.
+    const count=8+56*power;
+    ctx.lineCap='round';
+    for(let i=0;i<count;i++) {
+      const cycle=i*.618+radiationTime*(.9+(i%5)*.1);
+      const t=cycle%1, a=i*2.4+Math.floor(cycle)*1.73;
+      const d=r+2+t*(38+40*power), tip=d+2+power*t*14;
+      ctx.globalAlpha=.7*Math.min(1,count-i)*(1-t)**2;
+      line(ctx,d*cos(a),d*sin(a),tip*cos(a),tip*sin(a),i%3?green:'#cdffe0',2);
+    }
+  }
+  function drawHorizon() {
+    const r=horizon(), edge=r*(1+flash*.14);
+    const loss=drain(), power=intensity(loss);
+    const color=power?green:stasis.color;
+    ctx.save();
+    glow(ctx,0,0,edge*2.5,'#000409ee');
+    ctx.globalCompositeOperation='lighter';
+    glow(ctx,0,0,edge+45+power*20+flash*40,color+'45');
+    if(power) drawRadiation(edge,loss,power);
     ctx.restore();
-    singularity(r*(1+flash*.14),amber);
-    ring(ctx,0,0,r+11,'#ffbb4b44',2);
-    ring(ctx,0,0,r+11,color,3,-PI/2,-PI/2+tau*reserve());
+    drawEventHorizon(edge,color);
+    const gauge=edge-Math.min(6,edge*.24);
+    ring(ctx,0,0,gauge,color+'36',2);
+    ring(ctx,0,0,gauge,low&&power?'#ff604e':color,2,-PI/2,-PI/2+tau*reserve());
   }
   function draw() {
     const dying=mass===0;
@@ -838,11 +877,11 @@ const evaporation=(()=>{
     if(dying && endAge<.65) {
       ctx.save();
       ctx.globalAlpha=(1-endAge/.65)**2;
-      glow(ctx,0,0,140,'#ffdeb6ff');
-      ring(ctx,0,0,endAge*250,amber,2);
+      glow(ctx,0,0,140,'#baffd4ff');
+      ring(ctx,0,0,endAge*250,green,2);
       ctx.restore();
     }
   }
-  return {reset,step,draw,radar,grab,aim,release,cancel,key,finish,hint,
+  return {green,reset,step,draw,radar,grab,aim,release,cancel,key,finish,hint,
     summary:()=>hits+' collision'+(hits===1?'':'s')+(best>1?' · Best '+best+'×':'')+(stage>=3?' · Ring '+(stage+1):'')};
 })();

@@ -182,6 +182,8 @@ h2{font:clamp(15px,4vw,22px) Display,sans-serif;letter-spacing:.1em;color:#dafff
 #menuNova:disabled{pointer-events:none}
 body{--accent:var(--mint)}
 body[data-mode=survival]{--accent:#aabaff}
+body[data-mode=survival] .player{color:#56ff95}
+body[data-mode=survival] .player div{background:#163d30}
 body[data-mode=survival] :is(#multiplier,#status,#plasma){display:none}
 body[data-mode=survival] .core{color:#b9c9ff}
 body[data-mode=survival] .core div{background:#262b4b}
