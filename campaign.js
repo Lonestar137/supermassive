@@ -154,7 +154,7 @@ function checkRival() {
   const prey=rival;
   rival=null;
   burst(prey.x,prey.y,rivalColor);
-  mix?.impact(false);
+  mix?.impact(false,5);
   awardCatch(Math.round(prey.mass*1000));
   announce('Rival absorbed · Now overtake the core',3);
   grow(Math.round(prey.mass*1000),0);
@@ -175,7 +175,7 @@ function fragment(p) {
       mistPhase:i*2.4,tint:i%3?copper:rose});
   }
   burst(p.x,p.y,'#ff9463');
-  mix?.impact(false);
+  mix?.fracture();
 }
 
 function drawSystem() {

@@ -27,14 +27,14 @@ const zooming=()=>state==='launching'||state==='returning';
 let reveal;
 let scorePops;
 let supernovas;
-const shockRange=190, shockTime=.55, novaLife=1.5;
+const collapseTime=.45, shockRange=190, shockTime=.55, afterglowTime=1.5;
 const clusterGap=.32, popLife=1.45;
 const clockText=seconds=>[Math.floor(seconds/60),Math.floor(seconds%60)].map(n=>String(n).padStart(2,'0')).join(':');
 const formatScore=value=>value.toLocaleString('en-US');
 const held = new Set();
 
-// The transport owns its own clock. A first orbit starts idle music; an
-// explicit pause or stop stays in effect across retries and mode changes.
+// The menu and the simulation share one transport. Only idle music can
+// start automatically, so a deliberate pause or stop survives mode changes.
 let mix, selectedTrack=0, playback='idle', cue=0, repeatSong=false, seeking=false, pickedSong=false;
 try {
   const saved=loadSetting('track');
@@ -45,16 +45,27 @@ try {
 function enableAudio() {
   if (!window.AudioContext) return;
   audio ??= new AudioContext();
-  mix ??= createGameAudio(audio,()=>playSong(selectedTrack+(repeatSong?0:1)),()=>{
+  mix ??= createGameAudio(audio,()=>playSong(selectedTrack+(repeatSong?0:1)),error=>{
     if(playback!=='playing') return;
-    playback='unavailable';
+    playback=error?.name==='NotAllowedError'?'idle':'unavailable';
     seeking=false;
     cue=0;
     showPlayer();
   });
   audio.resume();
 }
+function startMenuMusic() {
+  if(state!=='ready' || playback!=='idle' || !sound || document.hidden) return;
+  enableAudio();
+  syncAudio();
+  playSong(selectedTrack,cue);
+}
+function updateMusicPrompt() {
+  $('menuMusic').hidden=playback!=='idle' || !sound || !window.AudioContext ||
+    !$('masterGain').valueAsNumber || !$('musicGain').valueAsNumber;
+}
 function syncAudio() {
+  updateMusicPrompt();
   mix?.mix(sound ? $('masterGain').value/100 : 0,$('musicGain').value/100,$('effectsGain').value/100);
   $('waves').setAttribute('d',sound ? 'M16 8q4 4 0 8M19 5q7 7 0 14' : 'M16 9l6 6m0-6-6 6');
   $('sound').setAttribute('aria-label',sound ? 'Mute sound' : 'Enable sound');
@@ -67,6 +78,7 @@ function showPosition() {
   $('seek').setAttribute('aria-valuetext',`${time} of ${$('duration').textContent}`);
 }
 function showPlayer() {
+  updateMusicPrompt();
   const song=soundtrack[selectedTrack], running=playback==='playing';
   $('tracks').selectedIndex=selectedTrack;
   $('trackNumber').textContent=`${selectedTrack+1} / ${soundtrack.length}`;
@@ -163,13 +175,16 @@ function polarPosition(p) {
   return p;
 }
 
+// Expected free flight from the radar edge to the intended intercept.
+const crossingTime=(r,v)=>(300-r)/(v+11+(200-r)*.22);
+
 // Start outside the actual viewport, including on wide or portrait screens.
 // Ease out the extra travel distance before entering the gravity simulation.
 function incoming(intercept,flight,spin,crossingRadius=orbit) {
   const v=85+random()*50;
-  const crossingTime=(300-crossingRadius)/(v+11+(200-crossingRadius)*.22);
-  const approach=Math.max(.32,flight-crossingTime);
-  const a=intercept-spin*(approach+crossingTime*300/Math.max(crossingRadius,115));
+  const crossing=crossingTime(crossingRadius,v);
+  const approach=Math.max(.32,flight-crossing);
+  const a=intercept-spin*(approach+crossing*300/Math.max(crossingRadius,115));
   const edge=Math.min(cx/Math.abs(cos(a)),(sin(a)>0?innerHeight-cy:cy)/Math.abs(sin(a)))/scale;
   const nominal=300+v*approach;
   const r=Math.max(edge+50,nominal);
@@ -231,7 +246,10 @@ function launch(first = false) {
     const novaPhase=guided && phase+(phase-angle<flight ? .7 : -.7);
     const alternate=guided && eightPoint(novaPhase);
     const target=alternate ? Math.atan2(alternate.y,alternate.x)+lead : intercept+(intercept-angle<(min+max)/2 ? 1 : -1)*Math.min(1.15,(max-min)/2);
-    particles.push({...incoming(target,flight,spin,alternate?hypot(alternate.x,alternate.y):orbit),
+    const lane=alternate?hypot(alternate.x,alternate.y):orbit;
+    const nova=incoming(target,flight,spin,lane);
+    // Age starts at the radar edge. Allow one pass, even on a wide orbit.
+    particles.push({...nova,expiry:Math.max(.85,crossingTime(lane,nova.v)+.25),
       bendPhase:alternate?novaPhase:null,nova:true,size:2.5,tint:rose,mistPhase:target});
     objective();
   }
@@ -279,15 +297,37 @@ function announce(text,duration) {
   $('message').textContent=text;
   noticeUntil=elapsed+duration;
 }
+function novaTimeLeft(n) {
+  return Math.max(0,n.remaining+n.expiry-n.age);
+}
+function setMultiplier(value) {
+  const increased=value>multiplier;
+  multiplier=value;
+  const label=$('multiplier');
+  for(const animation of label.getAnimations()) animation.cancel();
+  label.textContent=value.toFixed(2)+'×';
+  if(!increased) return;
+
+  // Keep the highlight on reduced motion, without changing the text size.
+  const scaleTo=size=>`scale(${reducedMotion.matches?1:size})`;
+  label.animate([
+    {transform:'scale(1)',easing:'ease-out'},
+    {offset:.18,transform:scaleTo(1.95),color:'#fff6ff',
+      textShadow:'0 0 4px #ff49c6, 0 0 10px #ff2ca9',easing:'ease-in-out'},
+    {offset:.72,transform:scaleTo(.94),easing:'ease-out'},
+    {transform:'scale(1)'}
+  ],460);
+}
 function resolveNova(n,caught,consumed,stolen=false) {
-  multiplier=caught ? multiplier+.25 : 1;
-  $('multiplier').textContent=multiplier.toFixed(2)+'×';
+  setMultiplier(caught ? multiplier+.25 : 1);
+  if(caught) mix?.reward(multiplier);
   announce(caught ? `✦ Nova caught · ${multiplier.toFixed(2)}× score` :
     `${stolen?'Rival absorbed Nova':consumed?'Core absorbed Nova':'✦ Supernova'} · Multiplier reset to 1×`,1.45);
   if(caught || consumed || stolen) burst(n.x,n.y,stolen?rivalColor:caught?'#ff98ed':mint);
+  // Negative age is the collapse. The flash, sound and impulse start at zero.
   else {
-    supernovas.push({x:n.x,y:n.y,age:0,hit:new Set()});
-    mix?.supernova();
+    supernovas.push({x:n.x,y:n.y,age:-collapseTime,hit:new Set(),left:novaTimeLeft(n)});
+    mix?.collapse(collapseTime);
   }
 }
 function shockRadius(age) {
@@ -312,14 +352,16 @@ function scatter(wave,p,radius) {
 }
 function advanceSupernovas(dt) {
   for(const wave of supernovas) {
+    const collapsing=wave.age<0;
     wave.age+=dt;
-    if(!wave.hit) continue;
+    if(wave.age<0 || !wave.hit) continue;
+    if(collapsing) mix?.supernova();
     const radius=shockRadius(wave.age);
     for(const p of particles) scatter(wave,p,radius);
     for(const p of matter) scatter(wave,p,radius);
     if(wave.age>=shockTime) wave.hit=null;
   }
-  while(supernovas.length && supernovas[0].age>=novaLife) supernovas.shift();
+  while(supernovas.length && supernovas[0].age>=afterglowTime) supernovas.shift();
 }
 function reset(preview = false) {
   modifiers=progress.begin(survival,chaos);
@@ -330,9 +372,8 @@ function reset(preview = false) {
     showPlayer();
   }
   score=scoreRemainder=wave=noticeUntil=0;
-  multiplier=1;
+  setMultiplier(1);
   $('points').textContent='0';
-  $('multiplier').textContent='1.00×';
   $('record').textContent=`Best ${formatScore(progress.best(level).score)}`;
   fractionalMass=0;
   payout=0;
@@ -519,7 +560,7 @@ window.onkeydown = e => {
     chooseMode(modes[(next+modes.length)%modes.length]);
     return;
   }
-  if(e.target.matches('#menu,#upgrades,#reward,#menuNova') && e.code==='Space') return;
+  if(e.target.matches('#menu,#menuMusic,#upgrades,#reward,#menuNova') && e.code==='Space') return;
   if (e.code === 'Space') {
     e.preventDefault();
     if (!e.repeat) { start(); held.add('space'); }
@@ -542,7 +583,7 @@ const coreRadius = () => radius(core);
 function collect(j) {
   const [p] = matter.splice(j,1);
   burst(p.x,p.y,amber);
-  mix?.impact(false);
+  mix?.impact(false,p.value);
   awardCatch(p.value*80);
   grow(p.value*80,0,modifiers.comets);
 }
@@ -720,9 +761,11 @@ function sweepClouds(dt) {
       caught++;
       sparks.push({x,y,dx:(player.x-x)*6,dy:(player.y-y)*6,color:amber,life:.16});
     } else {
-      // Detonate escaping Novas at the outer radar, not off-screen at 12s.
-      const escaping=p.nova && !p.bound && p.age>0 && p.r>=259 && x*p.vx+y*p.vy>0;
-      if(p.age<12 && !escaping) continue;
+      // A trapped Nova has already been intercepted. Let it spiral in.
+      if(p.nova) {
+        const escaping=p.age>0 && p.r>=259 && x*p.vx+y*p.vy>0;
+        if(p.bound || (!escaping && novaTimeLeft(p)>0)) continue;
+      } else if(p.age<12) continue;
     }
     if(p.nova) resolveNova(p,captured,consumed,stolen);
     particles[i]=particles[particles.length-1];
@@ -844,7 +887,7 @@ function siphon(s,dt) {
     s.remainingMass-=gain+stolen+rivalGain;
     // A loose envelope collapses faster than a compact stellar core.
     s.radius=s.initialRadius*(s.remainingMass/s.initialMass)**(s.type?.shrink??1/3);
-    mix?.feed(gain/4,(stolen+rivalGain)/4);
+    mix?.feed(gain/4,(stolen+rivalGain)/4,true);
     if(gain && !s.escort) awardCatch(gain,10);
     // Update the rival before grow checks contact for all three horizons.
     if(rivalGain) feedRival(rivalGain);
@@ -986,6 +1029,34 @@ function resize() {
   canvas.width=backdrop.width=W*ratio; canvas.height=backdrop.height=H*ratio;
   paintRadar();
 }
+// These textures use black as zero light. Tint once on load, then render
+// with additive blending. The procedural art keeps working during loading.
+const art={disks:{}};
+function loadArt(name,ready) {
+  const image=new Image();
+  image.onload=()=>ready(image);
+  image.src=`art/${name}.webp`;
+}
+function tintLight(image,color) {
+  const tile=document.createElement('canvas');
+  tile.width=tile.height=image.width;
+  const c=tile.getContext('2d');
+  c.drawImage(image,0,0);
+  c.globalCompositeOperation='multiply';
+  c.fillStyle=color;
+  c.fillRect(0,0,tile.width,tile.height);
+  return tile;
+}
+function drawVeil(c,w,h,opacity) {
+  if(!art.veil) return;
+  const width=Math.max(w,h*.72), height=Math.max(h,w*.72);
+  c.save();
+  c.globalCompositeOperation='lighter';
+  c.globalAlpha=opacity;
+  c.drawImage(art.veil,(w-width)/2,(h-height)/2,width,height);
+  c.restore();
+}
+
 // Bake seamless depth layers once per palette. Keep the stars independent
 // of gameplay randomness, viewport size and the stationary radar markings.
 function bakeStars(color) {
@@ -1033,6 +1104,7 @@ function paintRadar() {
   const W=innerWidth,H=innerHeight;
   bg.setTransform(ratio,0,0,ratio,0,0);
   bg.fillStyle=chaos?'#19090c':survival?'#060b1b':'#020e0e'; bg.fillRect(0,0,W,H);
+  drawVeil(bg,W,H,chaos?.24:.37);
   bg.translate(cx,cy);
   bg.scale(scale,scale);
   const w=W/scale,h=H/scale;
@@ -1081,29 +1153,31 @@ function drawTracks() {
 }
 window.onresize=resize;
 document.fonts.ready.then(resize);
-const filaments=Array.from({length:340},()=>[random()*tau,random()**2,random(),random()]);
 function singularity(r,color,opacity=1) {
   if(r<1) return;
+  const plasma=art.disks[color];
   ctx.save();
-  ctx.scale(r/59,r/59);
+  ctx.globalAlpha=opacity;
   ctx.globalCompositeOperation='lighter';
-  glow(ctx,0,0,171,color+'42');
-  glow(ctx,0,0,96,color+'99');
-  for(const [phase,d,len,rate] of filaments) {
-    const a=phase+clock*(.24+rate*.5);
-    ctx.globalAlpha=opacity*(1-d*.86)*(.15+rate*.5);
-    ctx.beginPath();
-    for(let j=0;j<=12;j++) {
-      const t=j/12, b=a+t*len*1.5, radius=60+d*52*(1-t*.48)+4*sin(b*3+clock);
-      ctx.lineTo(cos(b)*radius,sin(b)*radius);
-    }
-    ctx.lineWidth=.45+len*1.2; ctx.strokeStyle=color; ctx.stroke();
-  }
+  glow(ctx,0,0,r*3,color+'26');
+  if(plasma) {
+    // The mask's inner ring is 1/6 of the texture width from its centre.
+    // Faster inner gas passes the diffuse outer wisps.
+    // The texture curls clockwise outwards. Turn it the other way so
+    // the wakes trail the flow, independent of the player's orbit.
+    const phase=reducedMotion.matches?0:-clock*(color===amber?1.25:.82);
+    ctx.scale(r,r);
+    ctx.rotate(phase);
+    ctx.globalAlpha=opacity*.91;
+    ctx.drawImage(plasma,-3,-3,6,6);
+    ctx.rotate(phase*.81+2);
+    ctx.globalAlpha=opacity*.24;
+    ctx.drawImage(plasma,-2.7,-2.7,5.4,5.4);
+  } else glow(ctx,0,0,1.9*r,color+'aa');
   ctx.restore();
-  disk(ctx,0,0,r,'#000706');
-  ring(ctx,0,0,r,color,3);
-  ring(ctx,0,0,r+1,'#edfff9',1.2);
-  ring(ctx,0,0,r-4,color+'55',.9);
+  disk(ctx,0,0,r,'#000405');
+  ring(ctx,0,0,r,color,2.2);
+  ring(ctx,0,0,r+.6,'#fffef3',.95);
 }
 function comet(p,opacity=1) {
   ctx.save();
@@ -1136,9 +1210,12 @@ function comet(p,opacity=1) {
   ctx.rotate(Math.atan2(p.vy,p.vx));
   glow(ctx,0,0,size*3.6,p.tidal?'#ff6723ff':'#baffedbb');
   if(p.tidal) ring(ctx,0,0,size+5+2*sin(clock*10),'#ffae67',1.7);
-  ctx.rotate(PI/4);
-  const side = size*Math.SQRT2;
-  ctx.fillStyle=p.tidal?'#ffca83':'#f3fffb'; ctx.fillRect(-side/2,-side/2,side,side);
+  if(art.comet) {
+    disk(ctx,0,0,size,'#021416');
+    ring(ctx,0,0,size*1.3,p.tidal?'#ffc27c':'#caffff',.95);
+    ctx.globalCompositeOperation='lighter';
+    ctx.drawImage(p.tidal?art.tidal:art.comet,-size*1.9,-size*1.9,size*3.8,size*3.8);
+  } else disk(ctx,0,0,size,p.tidal?'#ffca83':'#f3fffb');
   ctx.restore();
 }
 // Bake the turbulent gas and stellar surface once. The same smooth noise
@@ -1174,6 +1251,7 @@ function gasTint(color,core) {
 const cyan=gasTint('#37defc','#abffff'),blue=gasTint('#457fff','#a9caff');
 const violet=gasTint('#a06aff','#e3bdff'),rose=gasTint('#ff529b','#ffb2de');
 const copper=gasTint('#ff793a','#ffd0a1'),jade=gasTint('#21e4b7','#a4ffe5');
+const gasTints=[cyan,blue,violet,rose,copper,jade];
 const cloudColors=[[cyan,blue],[rose,violet],[jade,cyan],[copper,rose],[blue,violet]];
 
 // Overlapping translucent wisps build up luminous gas where particles cluster.
@@ -1182,16 +1260,16 @@ function drawMist(fade=1) {
   ctx.globalCompositeOperation='lighter';
   for(const p of particles) {
     if(p.bound) continue;
-    const r=34+p.size*10;
+    const r=26+p.size*9;
     const tail=Math.min(.08,20/Math.max(1,hypot(p.vx,p.vy)));
     // Let the gas drift independently of the grain and its velocity trail.
     const t=clock*(.8+p.size*.19)+p.mistPhase;
     const stretch=.07*sin(t*1.3);
     ctx.save();
     ctx.translate(p.x-p.vx*tail+3*cos(t),p.y-p.vy*tail+3*sin(t*.83));
-    ctx.rotate(.32*sin(t*.74));
+    ctx.rotate(p.mistPhase+.32*sin(t*.74));
     ctx.scale(1+stretch,1-stretch);
-    ctx.globalAlpha=.092*fade*(p.age>11?Math.max(0,12-p.age):1);
+    ctx.globalAlpha=.065*fade*(p.age>11?Math.max(0,12-p.age):1);
     ctx.drawImage(p.tint.mist,-r,-r,2*r,2*r);
     ctx.restore();
   }
@@ -1209,10 +1287,12 @@ function drawClouds(fade=1) {
       const start=p.phase-(p.direction>0 ? .43 : 0);
       ring(ctx,player.x,player.y,p.distance,'#ffcd69',p.size,start,start+.43);
     } else line(ctx,x,y,x-p.vx*tail,y-p.vy*tail,p.tint.color,p.size*.85);
-    ctx.globalAlpha=opacity*.095;
-    disk(ctx,x,y,p.size*2.5,p.bound?amber:p.tint.color);
-    ctx.globalAlpha=opacity;
-    disk(ctx,x,y,p.size,p.bound?'#fff2ae':p.tint.core);
+    ctx.globalAlpha=opacity*.94;
+    const light=p.bound?art.bound:p.tint.grain;
+    if(light) {
+      const radius=p.size*6;
+      ctx.drawImage(light,x-radius,y-radius,2*radius,2*radius);
+    } else disk(ctx,x,y,p.size,p.bound?'#fff2ae':p.tint.core);
   }
   ctx.restore();
 }
@@ -1341,14 +1421,62 @@ const novaRays=Array.from({length:112},(_,i)=>{
   return {x:cos(a),y:sin(a),speed:.24+.76*f,width:.7+1.6*f,
     tint:[rose,violet,cyan,rose][i%4]};
 });
+// Both the four-point star and the surrounding gas wind up over the
+// last second. Carry their phase into collapse, including an early escape.
+function drawNovaCharge(left,collapse=0,bound=false) {
+  const still=reducedMotion.matches;
+  const winding=Math.max(0,1-left)**3;
+  const turn=still?0:1.2*(winding-1)-left*1.1+collapse*(2.1+collapse);
+  const pulse=still?.5:.5+.5*cos(tau*(left+.6*(1-winding)));
+  const urgency=bound?0:Math.max(0,1-left);
+  const power=(.28+.72*pulse)*(.4+.6*urgency);
+  const radius=Math.max(36,22/scale)*(.94+.22*power);
+  const squeeze=1-.88*smooth(collapse);
+  // Play the corona back and forth until the non-looping implosion starts.
+  const frame=still || !art.novaMotion ? null : collapse>0 ?
+    40+Math.floor(23*collapse) : 39-Math.abs(39-Math.floor(clock*32)%78);
+  ctx.save();
+  ctx.rotate(turn);
+  drawNovaLight(frame===null?radius*squeeze:radius,frame,frame===null?1:squeeze);
+  ctx.globalCompositeOperation='lighter';
+  ctx.rotate(.55+turn*.38);
+  ctx.globalAlpha=power*(1-collapse);
+  const span=radius*squeeze*(1+.45*power);
+  glow(ctx,0,0,span*1.2,'#ff199866');
+  // Swept, opposing lobes make the bloom's rotation visible at phone size.
+  for(let i=0;i<2;i++) {
+    ctx.rotate(PI);
+    ctx.drawImage(rose.mist,-span*.14,-span*.6,span*1.8,span*1.2);
+    glow(ctx,span*.65,0,span*.44,'#ff72dfba');
+  }
+  ctx.restore();
+}
+// The 12 × 8 sheet holds the rolling corona (0–39), implosion (40–62)
+// and expanding shell (63–95). Sample in simulation time so pause freezes it.
+function drawNovaFrame(frame,radius) {
+  const tile=art.novaMotion.width/12;
+  ctx.drawImage(art.novaMotion,frame%12*tile,Math.floor(frame/12)*tile,tile,tile,
+    -radius,-radius,2*radius,2*radius);
+}
 function drawSupernova(wave) {
-  const age=wave.age, life=age/novaLife, fade=(1-life)**2;
-  const r=shockRadius(age), flash=Math.exp(-age*6);
   ctx.save();
   ctx.translate(wave.x,wave.y);
   ctx.globalCompositeOperation='lighter';
-  ctx.globalAlpha=fade;
-  glow(ctx,0,0,72+r*.63,'#a224ff99');
+  const age=wave.age, animated=art.novaMotion && !reducedMotion.matches;
+  if(age<0) {
+    drawNovaCharge(wave.left,1+age/collapseTime);
+    ctx.restore();
+    return;
+  }
+  const life=age/afterglowTime, fade=(1-life)**2;
+  const r=shockRadius(age), flash=Math.exp(-age*6);
+  if(animated) {
+    ctx.globalAlpha=1-smooth(life);
+    drawNovaFrame(63+Math.floor(33*life),36+r);
+  } else {
+    ctx.globalAlpha=fade;
+    glow(ctx,0,0,72+r*.63,'#a224ff99');
+  }
   // A thin luminous front follows the very same radius as the impulse.
   if(age<shockTime) {
     const strength=1-age/shockTime;
@@ -1357,6 +1485,13 @@ function drawSupernova(wave) {
     ring(ctx,0,0,r,'#ffcafa',1.8);
     ring(ctx,0,0,r*.93,'#9895ff99',1);
   }
+  if(!animated) drawNovaAfterglow(age,life,fade,r);
+  ctx.globalAlpha=flash;
+  ctx.scale(1,.055);
+  glow(ctx,0,0,205,'#ffc5fcff');
+  ctx.restore();
+}
+function drawNovaAfterglow(age,life,fade,r) {
   const travel=shockRange*(1-Math.exp(-age*3.6));
   for(const ray of novaRays) {
     const d=travel*ray.speed, x=d*ray.x, y=d*ray.y;
@@ -1368,15 +1503,37 @@ function drawSupernova(wave) {
     line(ctx,x-tail*ray.x,y-tail*ray.y,x,y,ray.tint.color,ray.width);
     disk(ctx,x,y,ray.width*.85,ray.tint.core);
   }
-  ctx.globalAlpha=flash;
+  ctx.globalAlpha=fade;
+  drawNovaLight(44+r*.5);
+  ctx.globalAlpha=Math.exp(-age*6);
   glow(ctx,0,0,112,'#ff47ceff');
-  glow(ctx,0,0,52,'#fffaffff');
-  ctx.scale(1,.055);
-  glow(ctx,0,0,205,'#ffc5fcff');
+}
+// Keep the pink corona visible even over bright gas and the radar markings.
+function drawNovaLight(radius,frame=null,bloom=1) {
+  ctx.save();
+  ctx.globalCompositeOperation='source-over';
+  glow(ctx,0,0,radius*bloom,'#26041cea');
+  ctx.globalCompositeOperation='lighter';
+  glow(ctx,0,0,radius*bloom,'#ff18bc55');
+  if(frame!==null) {
+    drawNovaFrame(frame,radius);
+  } else if(art.nova) {
+    ctx.drawImage(art.nova,-radius,-radius,2*radius,2*radius);
+  } else {
+    ring(ctx,0,0,radius*.46,'#ff96e8',radius*.04);
+    ctx.beginPath();
+    for(let i=0;i<8;i++) {
+      const r=radius*(i%2?.11:.37);
+      ctx.lineTo(r*cos(i*PI/4),r*sin(i*PI/4));
+    }
+    ctx.closePath();
+    ctx.fillStyle='#fff5ff';
+    ctx.fill();
+  }
   ctx.restore();
 }
 function drawNova(n) {
-  const pulse=sin(clock*6);
+  const pulse=reducedMotion.matches?0:sin(clock*6);
   ctx.save();
   if(!n.bound && n.r>orbit+16 && n.age<1.3 && (!eight || (eight.guide>.12 && n.bendPhase!=null))) {
     const {x,y}=eight ? eightPoint(n.bendPhase) :
@@ -1395,16 +1552,7 @@ function drawNova(n) {
     tail.addColorStop(1,'#ff38ba00');
     line(ctx,0,0,x,y,tail,5);
   }
-  glow(ctx,0,0,36+pulse*4,'#ff33cabb');
-  ring(ctx,0,0,16+2*pulse,'#ff96e8',1.5);
-  ctx.beginPath();
-  for(let i=0;i<8;i++) {
-    const r=i%2?4:13;
-    ctx.lineTo(r*cos(i*PI/4),r*sin(i*PI/4));
-  }
-  ctx.closePath();
-  ctx.fillStyle='#fff5ff';
-  ctx.fill();
+  drawNovaCharge(novaTimeLeft(n),0,n.bound);
   ctx.restore();
 }
 function drawPair() {
@@ -1414,7 +1562,6 @@ function drawPair() {
   drawMist();
   drawTracks();
   for(const wave of supernovas) drawSupernova(wave);
-  for(const p of matter) comet(p);
   drawTrail(1);
   ctx.save();
   ctx.translate(centerBH.x,centerBH.y);
@@ -1423,6 +1570,7 @@ function drawPair() {
   if(rival) drawRival();
   drawPlayer(player.x,player.y,playerRadius());
   drawClouds();
+  for(const p of matter) comet(p);
   for(const p of particles) if(p.nova) drawNova(p);
 }
 function drawTrail(opacity) {
@@ -1443,10 +1591,6 @@ function drawPlayer(x,y,pr,phase=0,trim=1) {
   singularity(pr,amber);
   ctx.restore();
   ctx.globalAlpha=trim;
-  glow(ctx,x,y,pr*2.7,amber+'ad');
-  disk(ctx,x,y,pr,'#0b0903');
-  ring(ctx,x,y,pr,amber,4);
-  ring(ctx,x,y,pr-2,'#fff0ae',1.3);
   for(let j=0;j<4;j++) ring(ctx,x,y,pr+8,amber,1.4,j*PI/2+.14,j*PI/2+1.43);
   ctx.globalAlpha=1;
 }
@@ -1592,6 +1736,29 @@ function drawScorePops() {
   ctx.restore();
 }
 const galaxy=createGalaxy();
+loadArt('veil',image=>{
+  art.veil=image;
+  paintRadar();
+});
+loadArt('disk',image=>{
+  art.disks[amber]=tintLight(image,'#ffa133');
+  art.disks[mint]=tintLight(image,'#58facc');
+  art.disks[rivalColor]=tintLight(image,rivalColor);
+});
+loadArt('mist',image=>{
+  for(const tint of gasTints) tint.mist=tintLight(image,tint.color);
+});
+loadArt('grain',image=>{
+  for(const tint of gasTints) tint.grain=tintLight(image,tint.core);
+  art.bound=tintLight(image,'#fff2ae');
+  art.spark=image;
+});
+loadArt('nova',image=>{art.nova=image;});
+loadArt('nova-motion',image=>{art.novaMotion=image;});
+loadArt('comet',image=>{
+  art.comet=image;
+  art.tidal=tintLight(image,'#ff953a');
+});
 function draw() {
   if(state==='ready') {
     galaxy.draw(galaxyTime,0);
@@ -1632,13 +1799,28 @@ function draw() {
   if(zooming()) galaxy.draw(galaxyTime,launchProgress,reducedMotion.matches);
 }
 reset(true); mode('ready'); resize();
+if(window.AudioContext) {
+  // On a fresh visit the browser may suspend Web Audio until a gesture.
+  // Start in the gesture itself too, since media playback may require it.
+  audio=new AudioContext();
+  audio.resume().then(startMenuMusic,()=>{ /* Wait for the first gesture. */ });
+  canvas.addEventListener('pointerup',startMenuMusic);
+  window.addEventListener('click',startMenuMusic);
+  window.addEventListener('keydown',e=>{
+    if(!e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey &&
+       !e.target.closest('button,select,input') && e.code!=='Tab') startMenuMusic();
+  });
+  document.addEventListener('visibilitychange',()=>{
+    if(audio.state==='running') startMenuMusic();
+  });
+}
 let last=performance.now(), accumulator=0, second=-1;
 function frame(now) {
   accumulator+=Math.min(.1,(now-last)/1000); last=now;
   while(accumulator>=1/120) { step(1/120); accumulator-=1/120; }
   const gap=separation-playerRadius()-coreRadius();
   const nearest=eight && rival?Math.min(gap,hypot(player.x-rival.x,player.y-rival.y)-playerRadius()-radius(rival.mass)):gap;
-  mix?.update(mass,core,nearest);
+  mix?.update(mass,core,nearest,held.size>0);
   if(second!==Math.floor(elapsed)) {
     second=Math.floor(elapsed);
     document.querySelector('time').textContent='T+ '+clockText(second);

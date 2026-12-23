@@ -1,6 +1,6 @@
 'use strict';
 
-// Bake the dense spiral once. The sparse foreground stars rotate independently
+// Bake the dense spiral once. The surrounding stars drift independently
 // for depth, then streak past the camera on the way into the radar.
 function createGalaxy() {
   const disc=document.createElement('canvas');
@@ -21,10 +21,11 @@ function createGalaxy() {
   const goldX=systems[2].r*cos(systems[2].angle),goldY=systems[2].r*sin(systems[2].angle);
   const accents=['#ff9675','#ffd47a','#ff92ca','#bb9aff','#83bbff'];
   const stars=Array.from({length:1350},()=>({
-    x:random()-.5,y:random()-.5,size:.4+random()**4*1.65,depth:.1+random()*.9
+    x:random()-.5,y:random()-.5,size:.4+random()**4*1.65,depth:.1+random()*.9,
+    phase:random()*tau,rate:1.3+random()*2.1
   }));
   const orbiters=[], flashStars=[];
-  for(let i=0;i<52000;i++) {
+  for(let i=0;i<12000;i++) {
     const f=random()**1.45, r=31+f*690;
     const arm=i%4;
     const a=armAngle(arm,f)+gauss()*(i%5===0?2.9:.31);
@@ -42,7 +43,9 @@ function createGalaxy() {
       g.globalAlpha=.067*fade;
       g.drawImage(dust.mist,x-size,y-size,size*2,size*2);
     }
-    if(i<850) orbiters.push({a,r,fade,light:random(),color});
+    // The disc already rotates the stars. Add only a little drift relative
+    // to its arms, from about 19% near the nucleus to 4% at the edge.
+    if(i<850) orbiters.push({a,r,drift:36/(160+r),fade,light:random(),color});
     g.globalAlpha=(.15+random()*.8)*fade;
     const size=accent ? 1.2+random()**3*2.6 : .4+random()**7*2.3;
     if(i>=850 && f>.42 && f<.7 && size>2.4) flashStars.push({x,y});
@@ -50,6 +53,14 @@ function createGalaxy() {
     if(accent) glow(g,x,y,size*4,accent+'aa');
     else if(size>2.4) glow(g,x,y,12,dust.color+'88');
   }
+
+  // Keep the live destination and Nova coordinates in the same plane as
+  // the spiral. Retain a scattering of the original coloured star clusters.
+  loadArt('galaxy',image=>{
+    g.globalCompositeOperation='source-over';
+    g.globalAlpha=.9;
+    g.drawImage(image,-800,-800,1600,1600);
+  });
 
   const button=$('menuNova');
   const flashLife=2.4, rise=.55;
@@ -73,7 +84,9 @@ function createGalaxy() {
     flash.age=0;
     button.disabled=true;
     progress.collectNova();
-    mix?.supernova();
+    enableAudio();
+    syncAudio();
+    mix?.reward();
   };
   function drawFlash(x,y) {
     const {age,caught}=flash;
@@ -96,6 +109,7 @@ function createGalaxy() {
       ctx.globalCompositeOperation='lighter';
       ctx.globalAlpha=light;
       glow(ctx,0,0,30+26*light,'#ff78ad99');
+      if(art.spark) ctx.drawImage(art.spark,-60,-60,120,120);
       glow(ctx,0,0,10+13*light,'#ffcca5ef');
       glow(ctx,0,0,4+6*light,'#fffaffff');
       disk(ctx,0,0,1+2.5*light,'#fff');
@@ -114,7 +128,7 @@ function createGalaxy() {
     const x=w*(wide ? .755 : .5), y=h*(wide ? .49 : portrait ? .395 : .408);
     const radius=wide?Math.min(w*.32,h*.74):Math.min(w*(portrait ? .61 : .5),h*(portrait ? .36 : .61));
     const size=radius/710, rotation=time*.098, tilt=-.23;
-    const depth=(portrait ? .52 : .405)+.45*focus;
+    const depth=(portrait ? .6 : .435)+.38*focus;
     // Project the same arm coordinates used to bake the disc. Pan the
     // moving destination to the radar crosshair as magnification increases.
     const target=systems[chaos?2:Number(survival)];
@@ -126,17 +140,34 @@ function createGalaxy() {
     ctx.globalAlpha=fade;
     ctx.fillStyle='#01070c';
     ctx.fillRect(0,0,w,h);
+    drawVeil(ctx,w,h,.43*fade);
     ctx.translate(aimX,aimY);
-    glow(ctx,-dx*zoom,-dy*zoom,radius*1.5,'#06433d77');
+    glow(ctx,-dx*zoom,-dy*zoom,radius*1.5,'#00353366');
+    ctx.save();
+    ctx.globalCompositeOperation='lighter';
     for(const star of stars) {
-      const k=1+star.depth*travel**2*5;
-      const sx=star.x*w*1.8-dx,sy=star.y*h*1.4-dy;
-      ctx.globalAlpha=fade*star.depth*(.64+.26*sin(time*1.5+star.x*1000));
+      // Gently shift the nearer layers farther, without rotating the sky.
+      const drift=time*.16+star.depth*4;
+      const sx=star.x*w*1.8-dx+16*star.depth*cos(drift);
+      const sy=star.y*h*1.4-dy+10*star.depth*sin(drift);
+      if(travel===0 && (sx+x < -12 || sx+x>w+12 || sy+y < -12 || sy+y>h+12)) continue;
+      const phase=time*star.rate+star.phase;
+      const light=.5+.35*sin(phase)+.15*sin(phase*2.37);
+      ctx.globalAlpha=fade*(.25+.75*star.depth)*(.24+.76*light);
       if(travel>.03) {
+        const k=1+star.depth*travel**2*5;
         const back=k-.21*(k-1);
         line(ctx,sx*back,sy*back,sx*k,sy*k,target.color,star.size);
-      } else disk(ctx,sx,sy,star.size*.61,'#c8fffa');
+      } else {
+        disk(ctx,sx,sy,star.size*(.54+.37*light),'#c8fffa');
+        if(art.spark && star.size>1.15 && light>.65) {
+          const r=star.size*6;
+          ctx.globalAlpha*=(light-.65)/.35;
+          ctx.drawImage(art.spark,sx-r,sy-r,2*r,2*r);
+        }
+      }
     }
+    ctx.restore();
     ctx.save();
     ctx.translate(-dx*zoom,-dy*zoom);
     ctx.scale(size*zoom,size*zoom);
@@ -163,17 +194,16 @@ function createGalaxy() {
       }
     }
     for(const p of orbiters) {
-      const a=p.a+time*60/(100+p.r);
+      const a=p.a+rotation*p.drift;
       ctx.globalAlpha=haze*p.fade*(.7+.3*sin(time*2+p.r));
       disk(ctx,p.r*cos(a),p.r*sin(a),(.9+2*p.light)/Math.sqrt(zoom),p.color);
     }
     ctx.restore();
     ctx.globalAlpha=haze;
-    glow(ctx,0,0,207,'#ff9a4066');
-    glow(ctx,0,0,92,'#ffe294ff');
+    glow(ctx,0,0,130,'#ff9a4022');
     ctx.save();
     ctx.scale(1,.05);
-    glow(ctx,0,0,380,'#ffce77ff');
+    glow(ctx,0,0,312,'#ffce77aa');
     ctx.restore();
     ctx.restore();
 
@@ -181,8 +211,15 @@ function createGalaxy() {
     const pulse=sin(time*3), mark=Math.max(0,1-progress*3);
     const r=Math.min(25,Math.max(16,radius*.052))+pulse*1.6;
     ctx.globalAlpha=fade;
-    glow(ctx,0,0,(34+pulse*3)*Math.sqrt(zoom),target.color+'cc');
+    glow(ctx,0,0,(35+pulse*3)*Math.sqrt(zoom),target.color+'99');
     ctx.globalAlpha=fade*(1-travel);
+    if(art.spark) {
+      ctx.save();
+      ctx.globalCompositeOperation='lighter';
+      ctx.globalAlpha*=.5;
+      ctx.drawImage(art.spark,-42,-42,84,84);
+      ctx.restore();
+    }
     const starSize=3.8*Math.sqrt(zoom);
     disk(ctx,0,0,starSize,'#ffffff');
     for(let i=0;i<4;i++) {
@@ -200,7 +237,7 @@ function createGalaxy() {
     ctx.shadowBlur=4*ratio;
     for(let i=0;i<4;i++) {
       ctx.rotate(PI/2);
-      ring(ctx,0,0,r,'#03141acc',4,.17,PI/2-.17);
+      ring(ctx,0,0,r,'#03141ae6',5,.17,PI/2-.17);
       ring(ctx,0,0,r,target.color,1.7,.17,PI/2-.17);
       line(ctx,r-3,0,r+5,0,'#fff',1.5);
     }

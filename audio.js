@@ -76,9 +76,54 @@ function instruments(ac) {
 
 function createGameAudio(ac,advance,unavailable) {
   const {voice,gain,source,filter}=instruments(ac);
-  const master=gain(ac.destination,0);
+  // Leave normal levels linear. Round off peaks when a blast, dense stream
+  // and music coincide with all three sliders high.
+  const ceiling=ac.createWaveShaper();
+  ceiling.curve=Float32Array.from({length:2049},(_,i)=>{
+    const x=i/1024-1;
+    return Math.abs(x)<.48?x:Math.sign(x)*(.48+.19*Math.tanh((Math.abs(x)-.48)/.19));
+  });
+  ceiling.connect(ac.destination);
+  const master=gain(ceiling,0);
   const music=gain(master,0), effects=gain(master,0);
-  let playing=false, beatAt=0, last=0;
+  let playing=false, beatAt=0, last=0, boosting=false, boostAt=0;
+  let cues=gain(effects,1);
+
+  // Load once, off the gameplay path. The synth works immediately and
+  // remains available if a device cannot fetch or decode a particular clip.
+  const clips={};
+  const grains={density:0,level:gain(effects,0)};
+  const plasma={density:0,level:gain(effects,0)};
+  async function load(name,loop) {
+    try {
+      const response=await fetch(`assets/sfx/${name}.wav`);
+      if(!response.ok) return;
+      const buffer=await ac.decodeAudioData(await response.arrayBuffer());
+      if(!loop) {
+        clips[name]=buffer;
+        return;
+      }
+      const src=ac.createBufferSource();
+      src.buffer=buffer;
+      src.loop=true;
+      src.connect(loop.level);
+      src.start();
+      loop.src=src;
+    } catch { /* Continue with synthesized feedback. */ }
+  }
+  load('particles',grains);
+  load('plasma',plasma);
+  for(const name of ['matter','nova','nova-charge','nova-blast','supernova','boost']) load(name);
+
+  function hit(name,volume,rate=1,time=ac.currentTime) {
+    if(!clips[name]) return false;
+    const src=ac.createBufferSource();
+    src.buffer=clips[name];
+    src.playbackRate.value=rate;
+    src.connect(gain(cues,volume));
+    src.start(time);
+    return true;
+  }
 
   // Reuse one streaming element across song changes so mobile browsers only
   // need one playback gesture. The music still passes through both gain controls.
@@ -101,9 +146,9 @@ function createGameAudio(ac,advance,unavailable) {
       trim.gain.value=10**((song.trim??0)/20);
     }
     player.currentTime=offset;
-    player.play().catch(()=>{
+    player.play().catch(error=>{
       // A later song change or pause can interrupt an outstanding play().
-      if(request===id) unavailable();
+      if(request===id) unavailable(error);
     });
   }
 
@@ -123,36 +168,78 @@ function createGameAudio(ac,advance,unavailable) {
     return {stream,rush,body,resonance,density:0};
   }
   const you=well(false), core=well(true);
+  function flow(layer,dt,now,amount,rate) {
+    const fullness=1-Math.exp(-layer.density/9);
+    layer.density*=Math.exp(-dt/.17);
+    if(!layer.src) return;
+    layer.level.gain.setTargetAtTime(amount*Math.sqrt(fullness),now,fullness>.12?.018:.075);
+    layer.src.playbackRate.setTargetAtTime(rate+.46*fullness,now,.065);
+  }
   function quiet() {
+    boosting=false;
+    for(const layer of [grains,plasma]) {
+      layer.density=0;
+      layer.level.gain.setTargetAtTime(0,ac.currentTime,.02);
+    }
     for(const w of [you,core]) {
       w.density=0;
       w.stream.gain.setTargetAtTime(0,ac.currentTime,.045);
     }
   }
-  function impact(enemy) {
+  function impact(enemy,value=1) {
     const t=ac.currentTime;
-    voice(effects,t,'sine',enemy?105:158,.26,.62,.009,0,0,enemy?31:58);
-    voice(effects,t,'triangle',enemy?146:221,.084,.41,.018,460,0,enemy?59:118);
-    voice(effects,t,'noise',0,.22,.33,.016,enemy?230:560);
+    const weight=Math.min(4,value-1);
+    const sampled=hit('matter',enemy?.56:1.15+weight*.1,enemy?.65:1.12-.075*weight);
+    voice(cues,t,'sine',enemy?105:158,sampled?.095:.26,.62,.009,0,0,enemy?31:58);
+    // A short, rising overtone distinguishes a catch from the core's thud.
+    if(!enemy) {
+      const note=hz(soundtrack[Math.max(0,current)].key+36);
+      voice(cues,t+.023,'sine',note*.75,.12,.22,.005,0,0,note*1.5);
+      if(weight) voice(cues,t+.075,'sine',note*1.5,.045+.012*weight,.32);
+    }
+    if(!sampled) {
+      voice(cues,t,'triangle',enemy?146:221,.084,.41,.018,460,0,enemy?59:118);
+      voice(cues,t,'noise',0,.22,.33,.016,enemy?230:560);
+    }
+  }
+  function reward(multiplier=1) {
+    const t=ac.currentTime;
+    const root=hz(soundtrack[Math.max(0,current)].key+36);
+    const lift=Math.min(1.25,1+(multiplier-1)*.16);
+    hit('nova',.52,lift*.84);
+    // The glass strike resolves in the key of the current track.
+    voice(cues,t,'sine',root,.14,.38,.004,0,0,root*1.5);
+    voice(cues,t+.068,'sine',root*1.5,.12,.51,.006);
+    voice(cues,t+.15,'sine',root*2,.095,.7,.008);
   }
   function eject(pan,duration) {
     const t=ac.currentTime,launch=t+duration*.2;
     const sweep=Math.max(.81,duration*.62);
-    voice(effects,t,'sine',76,.22,.46,.012,0,0,32);
-    voice(effects,launch,'noise',0,.25,sweep,.09,1050,pan*.8);
-    voice(effects,launch,'triangle',580,.11,sweep*.9,.035,1400,pan*.8,65);
+    hit('boost',.75,.64,launch);
+    voice(cues,t,'sine',76,.22,.46,.012,0,0,32);
+    voice(cues,launch,'noise',0,.25,sweep,.09,1050,pan*.8);
+    voice(cues,launch,'triangle',580,.11,sweep*.9,.035,1400,pan*.8,65);
   }
   function supernova() {
+    if(hit('nova-blast',1.18)) return;
     const t=ac.currentTime;
-    voice(effects,t,'sine',146,.36,1.14,.018,0,0,31);
-    voice(effects,t,'noise',0,.33,1.25,.044,740);
-    voice(effects,t,'triangle',1175,.085,.95,.009,2400,-.48,587);
-    voice(effects,t+.045,'sine',1760,.072,1.36,.024,0,.48,880);
+    voice(cues,t,'sine',146,.36,1.14,.018,0,0,31);
+    voice(cues,t,'noise',0,.33,1.25,.044,740);
+    voice(cues,t,'triangle',1175,.075,.95,.009,2400,-.48,587);
+    voice(cues,t+.045,'sine',1760,.06,1.36,.024,0,.48,880);
   }
-  function update(playerMass,coreMass,gap) {
+  function update(playerMass,coreMass,gap,held) {
     const now=ac.currentTime,dt=now-last;
-    if(!playing || dt<.027) return;
+    if(!playing) return;
+    if(held && !boosting && now>=boostAt) {
+      hit('boost',.45,1.12);
+      boostAt=now+.24;
+    }
+    boosting=held;
+    if(dt<.027) return;
     last=now;
+    flow(grains,dt,now,.48,.67);
+    flow(plasma,dt,now,.65,.82);
     const root=hz(soundtrack[Math.max(0,current)].key+12);
     for(const w of [you,core]) {
       const enemy=w===core;
@@ -163,34 +250,55 @@ function createGameAudio(ac,advance,unavailable) {
       w.body.frequency.setTargetAtTime(depth,now,.16);
       w.resonance.frequency.setTargetAtTime(depth+(enemy?5:1),now,.16);
       w.rush.frequency.setTargetAtTime(enemy?275-130*amount:350+540*amount,now,.09);
-      w.stream.gain.setTargetAtTime(.32*amount,now,amount>.3?.065:.15);
+      w.stream.gain.setTargetAtTime((enemy?.21:.26)*amount,now,amount>.3?.065:.15);
     }
     const urgency=Math.max(0,1-gap/95);
     if(urgency>0 && now>=beatAt) {
       beatAt=now+1.08-.78*urgency;
-      voice(effects,now,'sine',99,.17*urgency,.23,.009,0,0,46);
-      voice(effects,now+.115,'sine',86,.09*urgency,.17,.008,0,0,48);
+      voice(cues,now,'sine',99,.17*urgency,.23,.009,0,0,46);
+      voice(cues,now+.115,'sine',86,.09*urgency,.17,.008,0,0,48);
     }
   }
   function mode(state) {
+    // Retire scheduled hits as well as audible tails on pause or restart.
+    if(state==='paused' || state==='returning' || state==='playing') {
+      cues.gain.setTargetAtTime(0,ac.currentTime,.01);
+      cues=gain(effects,1);
+    }
     playing=state==='playing';
     quiet();
     if(playing) {
       last=ac.currentTime;
       beatAt=last;
+      boostAt=last;
     }
+    if(state==='launching') hit('boost',.67,.56);
+    if(state==='won') reward(2);
     if(state==='merge') {
       const t=ac.currentTime;
-      voice(effects,t,'sine',54,.21,1.53,1.38,0,0,440);
-      voice(effects,t,'sine',81,.065,1.5,1.35,0,0,660);
-      voice(effects,t+1.36,'sine',112,.27,.68,.02,0,0,27);
-      voice(effects,t+1.36,'noise',0,.25,.64,.04,370);
+      voice(cues,t,'sine',54,.21,1.53,1.38,0,0,440);
+      voice(cues,t,'sine',81,.065,1.5,1.35,0,0,660);
+      hit('supernova',1.1,.8,t+1.36);
+      voice(cues,t+1.36,'sine',112,.18,.68,.02,0,0,27);
+      voice(cues,t+1.36,'noise',0,.25,.64,.04,370);
     }
   }
   return {
-    track,mode,update,impact,eject,supernova,
+    track,mode,update,impact,eject,supernova,reward,
+    collapse(duration) {
+      // The blast fires separately when the simulation reaches the flash.
+      const charge=clips['nova-charge'];
+      if(charge) hit('nova-charge',.92,charge.duration/duration);
+      voice(cues,ac.currentTime,'sine',155,.092,duration,duration*.79,0,0,790);
+    },
+    fracture() { if(!hit('supernova',.51,1.85)) impact(false); },
     position:()=>player.currentTime,
-    feed(caught,missed) { you.density+=caught; core.density+=missed; },
+    feed(caught,missed,siphoning=false) {
+      you.density+=caught;
+      core.density+=missed;
+      const layer=siphoning?plasma:grains;
+      layer.density+=caught;
+    },
     mix(masterGain,musicGain,effectsGain) {
       master.gain.setTargetAtTime(masterGain,ac.currentTime,.025);
       music.gain.setTargetAtTime(musicGain,ac.currentTime,.07);

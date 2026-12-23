@@ -1,0 +1,18 @@
+id,role,type,description,size/ratio,style line ref,source
+galaxy,Rotating galaxy menu,texture,Four luminous arms and golden nucleus,1:1,Ghost Signal,generate
+veil,Menu and radar background,background,Teal and indigo interstellar dust,1:1,Ghost Signal,generate
+disk,Orbiting black holes,texture,Face-on plasma vortex tinted per horizon,1:1,Ghost Signal,generate
+mist,Incoming clouds,texture,Transparent wisps behind grains,1:1,Ghost Signal,generate
+grain,Moving particles,texture,Compact luminous spark,1:1,Ghost Signal,generate
+comet,Large incoming matter,texture,Glowing fractured comet nucleus,1:1,Ghost Signal,generate
+nova,In-flight Novas and supernova flash,texture,Rose plasma star with four radiant spikes,1:1,Ghost Signal,generate
+nova-motion,Animated Nova and supernova,spritesheet,Rolling plasma followed by collapse and detonation,12x8 160px,Ghost Signal,generate
+emblem,Supermassive game logo,logo,Two black holes linked by a sweeping mint and amber orbit,1:1,Ghost Signal,generate
+matter,Comet and rival absorption,sfx,Magnetic snap with a descending knock,mono WAV,Ghost Signal,generate
+particles,Player cloud capture,sfx,Looping granular sparkle,mono WAV,Ghost Signal,generate
+plasma,Star siphoning,sfx,Looping warm magnetic purr,mono WAV,Ghost Signal,generate
+supernova,Merger and asteroid breakup,sfx,Stellar detonation with a debris tail,mono WAV,Ghost Signal,generate
+nova-charge,Nova collapse,sfx,Inward magnetic sweep,mono WAV,Ghost Signal,generate
+nova-blast,Nova detonation,sfx,Stellar pressure wave with a descending resonant tail,mono WAV,Ghost Signal,generate
+nova,Multiplier and Flux rewards,sfx,Glassy rising fifth,mono WAV,Ghost Signal,generate
+boost,Thrust and launch and ejection,sfx,Short drive sweep,mono WAV,Ghost Signal,generate

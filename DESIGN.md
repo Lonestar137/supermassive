@@ -27,6 +27,11 @@ as stabilizing forces fall away and the three bodies interact freely.
 - Amber is always you; mint is the primary rival; pink is a Nova. Use a
   differently colored horizon and an explicit mass for a secondary rival.
   Only actual horizon contact decides a merger. Larger wins; ties lose.
+- A Nova gives you one pass. Its timer starts at the radar edge and allows
+  0.25 seconds past the predicted intercept, with a minimum window of 0.85
+  seconds. Spin and bloom build during the last second. A trapped Nova
+  finishes spiraling in. Expiration or escape starts a 0.45-second collapse
+  before the flash and shockwave.
 - Use real systems as inspiration, not a claim of astrophysical accuracy.
   Authored tracks keep the game readable; gravity bends the incoming matter.
   A projected stellar crossing is a harvesting opportunity, not a collision.

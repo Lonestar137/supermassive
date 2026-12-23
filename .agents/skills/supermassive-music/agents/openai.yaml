@@ -1,0 +1,4 @@
+interface:
+  display_name: "Supermassive Music"
+  short_description: "Compose and audition new tracks for Tidal Forces"
+  default_prompt: "Use $supermassive-music to create a new instrumental for Supermassive that fits the Tidal Forces soundtrack."

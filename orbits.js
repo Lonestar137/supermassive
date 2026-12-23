@@ -328,7 +328,7 @@ function checkEightContact() {
   a.m+=b.m;
   eight.bodies.splice(j,1);
   burst(a.x,a.y,i?mint:amber);
-  mix?.impact(!!i);
+  mix?.impact(!!i,5);
   rival=null;
   eight.guide=0;
   core=eight.bodies[1].m;

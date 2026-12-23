@@ -5,21 +5,24 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#020e0d">
   <title>Supermassive</title>
-  <link rel="stylesheet" href="style.css?v=chaos-1">
-  <script defer src="audio.js?v=tidal-1"></script>
+  <link rel="icon" type="image/svg+xml" href="art/emblem.svg">
+  <link rel="preload" href="art/galaxy.webp" as="image">
+  <link rel="stylesheet" href="style.css?v=nova-pop-1">
+  <script defer src="audio.js?v=resonance-2"></script>
   <script defer src="progress.js?v=escape-1"></script>
-  <script defer src="galaxy.js?v=chaos-1"></script>
-  <script defer src="campaign.js?v=tidal-1"></script>
-  <script defer src="orbits.js?v=fling-2"></script>
-  <script defer src="game.js?v=tidal-1"></script>
+  <script defer src="galaxy.js?v=resonance-1"></script>
+  <script defer src="campaign.js?v=resonance-1"></script>
+  <script defer src="orbits.js?v=resonance-1"></script>
+  <script defer src="game.js?v=nova-pop-1"></script>
 </head>
 <body data-state="ready">
   <canvas aria-label="Orbital radar. Catch the white comets with your amber black hole."></canvas>
   <button id="menuNova" hidden aria-label="Catch supernova for 1 Flux"></button>
   <header>
-    <h1><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="13"/><ellipse cx="22" cy="22" rx="22" ry="7" transform="rotate(-35 22 22)"/><circle fill="currentColor" cx="35" cy="12" r="3"/></svg>Supermassive</h1>
+    <h1><img src="art/emblem.svg" alt="" width="36" height="36">Supermassive</h1>
     <nav>
       <button id="restart" aria-label="Restart game" title="Restart (R)" hidden><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg></button>
+      <button id="menuMusic" hidden>Play music</button>
       <button id="music" aria-label="Volume and soundtrack" aria-expanded="false" aria-controls="mixer" title="Volume and soundtrack"><svg viewBox="0 0 24 24"><path d="M8 17V6l12-3v11M8 10l12-3"/><ellipse cx="5" cy="17" rx="3" ry="2.5"/><ellipse cx="17" cy="14" rx="3" ry="2.5"/></svg></button>
       <button id="sound" aria-label="Mute sound" title="Sound (M)"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button>
       <button id="pause" aria-label="Pause" title="Pause (P)" disabled><svg viewBox="0 0 24 24"><path id="symbol" stroke-width="3.5" d="M8 5v14M16 5v14"/></svg></button>
@@ -43,7 +46,7 @@
       <div id="volumes">
         <label>Master <input id="masterGain" type="range" min="0" max="100" value="40"><span>40%</span></label>
         <label>Music <input id="musicGain" type="range" min="0" max="100" value="63"><span>63%</span></label>
-        <label>Effects <input id="effectsGain" type="range" min="0" max="100" value="9"><span>9%</span></label>
+        <label>Effects <input id="effectsGain" type="range" min="0" max="100" value="70"><span>70%</span></label>
       </div>
     </aside>
   </header>
