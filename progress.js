@@ -29,11 +29,11 @@ const progress = (() => {
     ['comets','Comet harvest','Mass from comets',10]
   ];
   const endurance=[
-    ['light','Hollow dust','Less mass per cloud particle',6],
-    ['ice','Ice comets','Less mass per comet',10],
-    ['stability','Stabilizer','Less orbital decay from growth',6],
-    ['magnet','Phase lock','Extra multiplier pickup range',12],
-    ['yield','Refraction','Extra points from particles',8],
+    ['light','Condensation','More mass from each collision',5],
+    ['ice','Cold start','More starting mass',10],
+    ['stability','Insulation','Less mass lost to radiation',4],
+    ['magnet','Phase lock','Wider particle collision range',6],
+    ['yield','Refraction','Extra points from collisions',8],
     ['time','Long watch','Extra points per second',20]
   ];
   const chaosUpgrades=[
@@ -172,9 +172,6 @@ const progress = (() => {
       if(isChaos) {
         modifiers.boost=modifiers.thrust;
         modifiers.particles=modifiers.intake;
-      } else if(isSurvival) {
-        modifiers.particles=200-modifiers.light;
-        modifiers.comets=200-modifiers.ice;
       }
       return modifiers;
     },

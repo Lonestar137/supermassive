@@ -182,6 +182,63 @@ h2{font:clamp(15px,4vw,22px) Display,sans-serif;letter-spacing:.1em;color:#dafff
 #menuNova:disabled{pointer-events:none}
 body{--accent:var(--mint)}
 body[data-mode=survival]{--accent:#aabaff}
+body[data-mode=survival] :is(#multiplier,#status,#plasma){display:none}
+body[data-mode=survival] .core{color:#b9c9ff}
+body[data-mode=survival] .core div{background:#262b4b}
+body[data-mode=survival] #enemy:after{content:"/s";font: .46em Mono,monospace;letter-spacing:0;text-transform:lowercase}
+body[data-mode=survival] .meter strong{font-size:clamp(19px,3vw,48px);letter-spacing:0}
+body[data-mode=survival].lowMass :is(.player,#message){color:#ff806f}
+body[data-mode=survival] #endless{color:var(--accent)}
+body[data-mode=survival][data-state=playing] canvas{cursor:crosshair}
+#particleKey{display:none;align-items:center;justify-content:center;gap:clamp(10px,4vw,34px);font-size:clamp(10px,2.85vw,14px);letter-spacing:.06em}
+body[data-mode=survival][data-state=playing] #particleKey{display:flex;margin-bottom:1.4vh}
+#particleKey span{display:flex;align-items:center;gap:.45em}
+#particleKey img{height:1.7em;width:1.7em;filter:drop-shadow(0 0 5px color-mix(in srgb,currentColor 34%,transparent))}
+#particleKey.advanced{font-size:clamp(9px,2.66vw,14px);gap:clamp(8px,3vw,26px);letter-spacing:.025em}
+#particleKey em{font-style:normal;color:#b4c5ff;border-right:1px solid #6683c7;padding-right:1em}
+#particleGuide{display:none}
+[data-mode=survival][data-state=paused] #particleGuide{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px 20px;width:min(650px,91%);margin:0 auto 2vh;max-height:min(42vh,calc(100dvh - 255px));overflow:auto;overscroll-behavior:contain;touch-action:pan-y;text-align:left;font-size:12px;letter-spacing:.04em;scrollbar-color:#7898ce #142336}
+#particleGuide span{display:grid;grid-template-columns:29px 1fr;gap:2px 9px;align-items:center}
+#particleGuide img{grid-row:span 2;width:29px}
+#particleGuide small{color:#cedbec;font-size:11px;text-transform:none;letter-spacing:0}
+body[data-mode=survival][data-state=paused] section{display:flex;flex-direction:column;background:#050e20f7}
+body[data-mode=survival][data-state=paused] #message{order:-1}
+body[data-mode=survival][data-state=paused] #hint{display:none}
+body[data-mode=survival][data-state=paused] #menu{margin:10px auto 0}
+[data-mode=survival] .core.frozen{color:#92ffff;text-shadow:0 0 12px #28f6ff}
+@media(orientation:landscape) and (max-height:550px){
+  #particleKey.advanced{font-size:clamp(8px,1.5vw,11px)}
+  body[data-mode=survival][data-state=paused] section{padding:10px 0}
+  body[data-mode=survival][data-state=paused] #particleGuide{max-height:calc(100dvh - 204px)}
+}
+#particleKey.expanded{gap:clamp(10px,2vw,28px)}
+@media(max-width:700px) and (orientation:portrait){
+  body[data-mode=survival][data-state=playing] #particleKey.expanded{display:grid;grid-template-columns:repeat(6,1fr);padding:0 3vw;gap:0;letter-spacing:.02em;font-size:clamp(10px,2.7vw,13px)}
+  #particleKey.expanded span{flex-direction:column;gap:.35em}
+}
+@media(orientation:landscape) and (max-width:850px){
+  #particleKey.expanded{gap:1.4vw;letter-spacing:0;font-size:clamp(8px,1.4vw,11px)}
+}
+@media(max-width:380px){
+  body[data-mode=survival][data-state=playing] #message{font-size:10px;letter-spacing:0;padding-inline:5px}
+}
+body[data-mode=survival][data-state=playing] #message.combo{color:var(--amber);text-shadow:0 0 12px #ffbe5380;font:clamp(10px,1.78vh,20px)/1.2 Display,sans-serif;letter-spacing:.12em}
+@media(orientation:portrait){
+  body[data-mode=survival][data-state=playing] section{bottom:11.5vh}
+}
+@media(orientation:landscape) and (max-height:550px){
+  #particleKey{font-size:9px;gap:2vw}
+  body[data-mode=survival][data-state=playing] #particleKey{margin-bottom:.9vh}
+}
+body[data-state=evaporating] #hint{display:none}
+@media(max-aspect-ratio:1/1){
+  body[data-mode=survival] .meter{font-size:clamp(9px,2.6vw,12px);letter-spacing:.06em}
+  body[data-mode=survival] .meter strong{font-size:clamp(18px,5.2vw,32px)}
+}
+@media(max-height:550px) and (orientation:landscape){
+  body[data-mode=survival] .meter{font-size:9px;letter-spacing:.04em}
+  body[data-mode=survival] .meter strong{font-size:clamp(16px,2.5vw,24px)}
+}
 body[data-mode=chaos],#chaos{--accent:#ffb968;--tone:#ffb968}
 #menu{width:auto;height:34px;margin:12px auto 0;padding:0 18px;font-size:11px}
 #modes,#menuInfo{display:none}

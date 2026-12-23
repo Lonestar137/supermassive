@@ -7,13 +7,15 @@
   <title>Supermassive</title>
   <link rel="icon" type="image/svg+xml" href="art/emblem.svg">
   <link rel="preload" href="art/galaxy.webp" as="image">
-  <link rel="stylesheet" href="style.css?v=drift-1">
+  <link rel="stylesheet" href="style.css?v=belts-1">
   <script defer src="audio.js?v=menu-1"></script>
-  <script defer src="progress.js?v=escape-1"></script>
+  <script defer src="progress.js?v=evaporation-1"></script>
   <script defer src="galaxy.js?v=feather-1"></script>
   <script defer src="campaign.js?v=resonance-1"></script>
   <script defer src="orbits.js?v=drift-1"></script>
-  <script defer src="game.js?v=menu-1"></script>
+  <script defer src="belts.js?v=2"></script>
+  <script defer src="survival.js?v=respawn-1"></script>
+  <script defer src="game.js?v=survival-rings-1"></script>
 </head>
 <body data-state="ready">
   <canvas aria-label="Orbital radar. Catch the white comets with your amber black hole."></canvas>
@@ -58,7 +60,7 @@
   </div>
   <main>
     <div class="meter player">YOUR MASS<strong id="you">12</strong><div><i id="yp"></i></div></div>
-    <div class="meter core">CORE MASS<strong id="enemy">24</strong><div><i id="cp"></i></div></div>
+    <div class="meter core"><span id="opponentLabel">Core mass</span><strong id="enemy">24</strong><div><i id="cp"></i></div></div>
   </main>
   <section>
     <div id="modes" role="group" aria-label="Game mode">
@@ -68,7 +70,7 @@
       </button>
       <button id="survival" aria-pressed="false">
         <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 20C15 13 13 11 9 11a9 9 0 0 0 0 18c7 0 13-18 22-18a9 9 0 0 1 0 18c-4 0-7-3-11-9Z"/></svg>
-        <span>Survival <small>Chase the high score</small></span>
+        <span>Survival <small>Fight evaporation</small></span>
       </button>
       <button id="chaos" aria-pressed="false">
         <svg viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="20" rx="18" ry="8" transform="rotate(-35 20 20)"/><ellipse cx="20" cy="20" rx="18" ry="8" transform="rotate(35 20 20)"/><circle cx="20" cy="20" r="3" fill="currentColor"/></svg>
@@ -76,6 +78,8 @@
       </button>
     </div>
     <div id="plasma" hidden></div>
+    <div id="particleKey"></div>
+    <div id="particleGuide" aria-label="Unlocked particles" tabindex="0"></div>
     <div id="message" role="status"></div>
     <div id="results" hidden></div>
     <button id="reward" hidden></button>

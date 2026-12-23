@@ -13,11 +13,12 @@ let scale, cx, cy, ratio, state, angle, speed, elapsed, mass, core, next;
 let matter, sparks, history, finish, clock = 0, sound = true, audio;
 let star, nextStar, cloudIndex;
 levels.forEach((l,i)=>$('level').add(new Option(`${i+1} · ${l.name}`)));
-const survivalStart={player:14,core:26,track:'The Night Side'};
+const survivalStart={player:12,core:0,track:'The Night Side'};
 let level = 0, particles;
 let modifiers, fractionalMass, payout;
 // 65 thousandths per second. Allow for accumulated fixed-step rounding.
 const passiveCoreMass=seconds=>Math.floor(seconds*65+1e-8);
+const opponentIntakePercent=120;
 let survival=false, chaos=false, round=1, score, scoreRemainder, multiplier, wave, noticeUntil, notice;
 const modes=['campaign','survival','chaos'];
 const currentMode=()=>chaos?'chaos':survival?'survival':'campaign';
@@ -305,6 +306,7 @@ function awardCatch(points,percent) {
 }
 const timeBonus=()=>20+10*Math.floor(elapsed/30);
 function objective() {
+  if(survival) return evaporation.hint();
   if(elapsed<noticeUntil) {
     $('message').textContent=notice;
     return;
@@ -312,7 +314,7 @@ function objective() {
   if(particles.some(p=>p.nova)) {
     $('message').innerHTML='<span class="special">✦ Nova incoming</span>';
   } else {
-    $('message').textContent=survival ? 'Get the highest score you can' : eight?'Be the last black hole left':'Eat or be eaten';
+    $('message').textContent=eight?'Be the last black hole left':'Eat or be eaten';
   }
 }
 function announce(text,duration) {
@@ -399,6 +401,7 @@ function reset(preview = false) {
   $('points').textContent='0';
   $('record').textContent=`Best ${formatScore(progress.best(level).score)}`;
   fractionalMass=0;
+  centerBH.intakeRemainder=0;
   payout=0;
   mass = initial.player;
   core = initial.core;
@@ -415,6 +418,13 @@ function reset(preview = false) {
   supernovas = [];
   for (const bh of [player,centerBH]) Object.assign(bh,{dx:0,dy:0,vx:0,vy:0,x:0,y:0});
   prepareSystem(initial);
+  matter = [];
+  next = 0;
+  if(survival) {
+    $('systemName').hidden=true;
+    evaporation.reset();
+    return;
+  }
   if(eight) angle=0;
   placePair();
   positionSystem();
@@ -422,8 +432,6 @@ function reset(preview = false) {
   history = Array.from({length:70}, (_,j) => eight?eightPoint(angle-j*.006):({
     x:orbit*cos(angle-j*.012),y:orbit*sin(angle-j*.012)
   }));
-  matter = [];
-  next = 0;
   $('systemName').textContent=system ? `${chaos?'Chaos '+round:level+1} · ${system.name}` : '';
   $('systemName').hidden=!system;
   if(system) {
@@ -440,6 +448,18 @@ function updateHUD() {
   $('enemy').textContent = core.toFixed(precision);
   $('yp').style.width = mass/(mass+core)*100 + '%';
   $('cp').style.width = core/(mass+core)*100 + '%';
+}
+// Carry sub-thousandths per opponent, including when red becomes the Chaos core.
+function opponentIntake(body,amount) {
+  const total=amount*opponentIntakePercent+(body.intakeRemainder??0);
+  body.intakeRemainder=total%100;
+  return Math.floor(total/100);
+}
+// Only collected matter earns the bonus. Passive growth and mergers bypass it.
+function absorbMatter(playerGain,coreGain,rivalGain,playerPercent=100) {
+  if(rivalGain) feedRival(opponentIntake(eight?.bodies[2]??rival,rivalGain));
+  const intake=coreGain ? opponentIntake(eight?.bodies[1]??centerBH,coreGain) : 0;
+  grow(playerGain,intake,playerPercent);
 }
 // Integer thousandths avoid floating-point wins on a tie after many catches.
 function grow(playerGain,coreGain,percent=100) {
@@ -458,6 +478,7 @@ function mode(value) {
   const fromLaunch=(zooming()||state==='revealing') && value==='playing';
   if(state==='ready' && value!=='ready') galaxy.dismiss();
   state = value;
+  if(survival) evaporation.cancel();
   mixer(false);
   mix?.mode(value,zoomDuration());
   syncAudio();
@@ -465,7 +486,7 @@ function mode(value) {
   document.body.dataset.mode=currentMode();
   if(!fromLaunch) held.clear();
   const playing = value === 'playing', paused = value === 'paused';
-  const transition=zooming()||value==='revealing'||value==='ejecting';
+  const transition=zooming()||value==='revealing'||value==='ejecting'||value==='evaporating';
   const ended=value==='won'||value==='lost';
   const final = level===levels.length-1;
   for(const id of modes) $(id).setAttribute('aria-pressed',String(id===currentMode()));
@@ -488,9 +509,9 @@ function mode(value) {
     if(chaos) $('results').textContent+=` · Streak ${round-(value==='won'?0:1)} · Best ${best.streak}`;
   }
   if(!$('reward').hidden) $('reward').textContent=`◆ +${payout} Flux · Upgrades →`;
-  $('start').hidden = playing || value === 'merge'||value==='ejecting';
+  $('start').hidden = playing || value === 'merge'||value==='ejecting'||value==='evaporating';
   $('start').inert=transition;
-  $('start').querySelector('span').textContent = paused ? 'Resume' : value === 'ready'||transition ? 'Start orbit' :
+  $('start').querySelector('span').textContent = paused ? 'Resume' : value === 'ready'||transition ? (survival?'Start survival':'Start orbit') :
     chaos ? (value==='won'?`System ${round+1} →`:'New run') :
     survival ? 'Try again' : value==='won' ? (final ? 'Play again' : `Level ${level+2} →`) : 'Retry level';
   $('pause').disabled = !(playing || paused);
@@ -504,6 +525,12 @@ function mode(value) {
   else if(playing) objective();
   $('hint').textContent = ended ? `You ${mass.toFixed(3)} · ${defeatedByRival?'Rival':'Core'} ${(defeatedByRival?rival.mass:core).toFixed(3)}` :
     'Hold to accelerate · Release to coast';
+  $('opponentLabel').textContent=survival?'Hawking loss':'Core mass';
+  canvas.setAttribute('aria-label',survival?'Flick one particle into another to feed your black hole. Use left and right to select, up and down to aim, and Space to fire.':'Orbital radar. Catch the white comets with your amber black hole.');
+  if(survival) {
+    $('hint').textContent=ended ? 'Evaporated · '+evaporation.summary() : 'Flick particles into each other to gain mass';
+    if(value==='evaporating'||ended) $('status').textContent='Evaporated';
+  }
   if(ended && eight?.ejected) {
     $('status').textContent='Ejection';
     $('message').textContent=value==='won'?'Last rival ejected':'You were ejected';
@@ -512,7 +539,7 @@ function mode(value) {
   if(value==='ejecting') $('hint').textContent='';
 }
 function start(restart = false) {
-  if(zooming()||state==='revealing'||state==='ejecting') return;
+  if(zooming()||state==='revealing'||state==='ejecting'||state==='evaporating') return;
   if (!restart && (state === 'playing' || state === 'merge')) return;
   enableAudio();
   const entering=state==='ready';
@@ -551,7 +578,7 @@ function chooseMode(id) {
   survival=id==='survival';
   chaos=id==='chaos';
   round=1;
-  paintRadar();
+  resize();
   reset(true);
   mode('ready');
   menuSound([0,4,7][modes.indexOf(id)]);
@@ -589,9 +616,10 @@ window.onkeydown = e => {
     return;
   }
   if(e.target.matches('#menu,#menuMusic,#upgrades,#reward,#menuNova') && e.code==='Space') return;
+  if(survival && state==='playing' && evaporation.key(e)) return;
   if (e.code === 'Space') {
     e.preventDefault();
-    if (!e.repeat) { start(); held.add('space'); }
+    if (!e.repeat) { start(); if(!survival) held.add('space'); }
   } else if (!e.repeat && (e.code === 'KeyP' || e.code === 'Escape')) pause();
   else if (!e.repeat && e.code === 'KeyM') $('sound').click();
   else if (!e.repeat && e.code === 'KeyR') start(true);
@@ -602,9 +630,17 @@ const canThrust=()=>state==='playing'||state==='launching'||state==='revealing';
 window.onpointerdown = e => {
   if (e.target.closest('#mixer')) return;
   if (!e.target.closest('#music') && !$('mixer').hidden) mixer(false);
+  if(survival) {
+    if(state==='playing' && e.target===canvas && e.button===0) evaporation.grab(e);
+    return;
+  }
   if (canThrust() && !e.target.closest('button,select') && e.button === 0) held.add(e.pointerId);
 };
-window.onpointerup = window.onpointercancel = e => held.delete(e.pointerId);
+window.onpointermove = e => { if(survival) evaporation.aim(e); };
+window.onpointerup = window.onpointercancel = e => {
+  held.delete(e.pointerId);
+  if(survival) evaporation.release(e);
+};
 // On iOS a sustained touch can open the selection loupe even with touch-action
 // disabled. Keep pointer events for thrust and leave native controls alone.
 function suppressRadarCallout(e) {
@@ -653,11 +689,7 @@ function emitDust(p,age=0) {
 // Split the *relative* displacement so even flybys keep the barycenter fixed.
 function placePair() {
   if(eight) return placeEight();
-  // Both modes spiral inward with time. In Survival each unit gained by
-  // either hole advances that same spiral by another 1.5 seconds.
-  const growth=mass+core-survivalStart.player-survivalStart.core;
-  const t=survival ? (elapsed+1.5*growth)*(200-modifiers.stability)/100/150
-    : elapsed/(100+level*12);
+  const t=elapsed/(100+level*12);
   const gap=Math.max(0,246-46*t-175*t**5)*modifiers.distance/100;
   // A late flyby can perturb contact, but cannot hold the holes apart forever.
   const drift=Math.min(1,gap/(playerRadius()+coreRadius()));
@@ -673,7 +705,7 @@ function placePair() {
 function perturb(bh,dt) {
   // Progressively relax the lane assist before Crossroads. Close flybys
   // and the satellite can pull the later orbits farther off their tracks.
-  const assist=survival?1:1-level*.115;
+  const assist=1-level*.115;
   const damping=4*Math.sqrt(assist);
   let ax=-12*assist*bh.dx-damping*bh.vx, ay=-12*assist*bh.dy-damping*bh.vy;
   // Most of the mutual attraction is balanced by orbital motion.
@@ -809,10 +841,9 @@ function sweepClouds(dt) {
     particles.pop();
   }
   if (!caught && !missedCount && !stolenCount) return;
-  if(stolenCount) feedRival(stolenCount*2);
   mix?.feed(caught,missedCount+stolenCount);
   if(caught) awardCatch(caught*4,modifiers.yield);
-  grow(caught*4,missedCount*2,modifiers.particles);
+  absorbMatter(caught*4,missedCount*2,stolenCount*2,modifiers.particles);
 }
 
 // Stellar mass uses the same integer thousandths as grow().
@@ -926,9 +957,7 @@ function siphon(s,dt) {
     s.radius=s.initialRadius*(s.remainingMass/s.initialMass)**(s.type?.shrink??1/3);
     mix?.feed(gain/4,(stolen+rivalGain)/4,true);
     if(gain && !s.escort) awardCatch(gain,10);
-    // Update the rival before grow checks contact for all three horizons.
-    if(rivalGain) feedRival(rivalGain);
-    grow(gain,stolen);
+    absorbMatter(gain,stolen,rivalGain);
   }
 }
 
@@ -960,23 +989,25 @@ function step(dt) {
   while(scorePops.length && clock-scorePops[0].last>=popLife) scorePops.shift();
   for (const p of sparks) { p.life-=dt; p.x+=p.dx*dt; p.y+=p.dy*dt; }
   sparks = sparks.filter(p=>p.life>0);
+  if(state==='evaporating') return evaporation.finish(dt);
   if(state==='ejecting') return advanceEjection(dt);
   if (state === 'merge') {
     // A second encounter can start while the first escape is still visible.
     if(eight?.departing) integrateOrbit(eight,dt,false);
     finish = Math.min(1, finish+dt/2.6);
-    if (finish === 1) mode(!survival && !defeatedByRival && mass>core?'won':'lost');
+    if (finish === 1) mode(!defeatedByRival && mass>core?'won':'lost');
   }
   if (state !== 'playing') return;
   const previousTime=elapsed;
   elapsed += dt;
+  if(survival) {
+    if(Math.floor(elapsed)>Math.floor(previousTime)) award(timeBonus(),modifiers.time);
+    return evaporation.step(dt);
+  }
   // Follow the orbit loosely so a close pass never jerks the background.
   const follow=1-Math.exp(-dt/.48);
   starField.x+=(player.x-starField.x)*follow;
   starField.y+=(player.y-starField.y)*follow;
-  if(survival && Math.floor(elapsed)>Math.floor(previousTime)) {
-    award(timeBonus(),modifiers.time);
-  }
   const oldX=player.x,oldY=player.y;
   if(eight) {
     const previousGuide=eight.guide;
@@ -994,7 +1025,7 @@ function step(dt) {
   placePair();
   if(companions.length || rival) positionSystem();
   // Count crossed thousandths so the passive gain tracks simulation time.
-  const baseline=survival ? 0 : passiveCoreMass(elapsed)-passiveCoreMass(previousTime);
+  const baseline=passiveCoreMass(elapsed)-passiveCoreMass(previousTime);
   if(baseline) {
     // Apply both opponents' gains before grow checks for contact.
     if(chaos && rival) feedRival(baseline);
@@ -1028,14 +1059,12 @@ function step(dt) {
       matter.splice(j,1);
       burst(x,y,mint);
       mix?.impact(true);
-      grow(0,p.value*45);
+      absorbMatter(0,p.value*45,0);
     } else if(rival && hypot(x-rival.x,y-rival.y)<=radius(rival.mass)+size) {
       matter.splice(j,1);
       burst(x,y,rivalColor);
       mix?.impact(true);
-      feedRival(p.value*45);
-      if(eight) placeEight();
-      checkContact();
+      absorbMatter(0,0,p.value*45);
     } else if(p.tidal && !p.remaining && (p.r<orbit+48 || hypot(x-player.x,y-player.y)<88)) {
       matter.splice(j,1);
       fragment(p);
@@ -1063,8 +1092,12 @@ function line(c,x,y,u,v,color,w=1) {
 function resize() {
   ratio=Math.min(2,devicePixelRatio);
   const W=innerWidth,H=innerHeight, narrow=W<=H;
-  cx=W/2; cy=H*(narrow?.488:.455);
+  cx=W/2; cy=H*(survival?.5:narrow?.488:.455);
   scale=Math.min(W/630,H/(narrow?1020: H<550?920:820));
+  if(survival) {
+    evaporation.cancel();
+    scale=Math.min(W/630,H/(narrow?980:860));
+  }
   canvas.width=backdrop.width=W*ratio; canvas.height=backdrop.height=H*ratio;
   paintRadar();
 }
@@ -1149,6 +1182,7 @@ function paintRadar() {
   const w=W/scale,h=H/scale;
   glow(bg,0,0,570,chaos?'#a92b20aa':survival?'#383d9088':levels[level].sky);
   bakeStars(chaos?'#ffcd84':survival?'#bbcaff':'#95ffdd');
+  if(survival) return evaporation.radar(bg);
   for(let i=0;i<w;i+=40) for(const x of i?[i,-i]:[0]) {
     line(bg,x,-h,x,h,'#327c6a38',.8);
     for(let y=-Math.ceil(h/80)*80;y<h;y+=80) if(x%80===0) {
@@ -1759,12 +1793,13 @@ function drawScorePops() {
     const age=clock-pop.last, rise=age/popLife;
     const power=Math.min(1,Math.sqrt(pop.points/300));
     const pulse=Math.max(0,1-age/.18);
-    const size=Math.max(14/scale,17)*(1+.42*power+.12*pulse);
-    const x=pop.x, y=pop.y-size*1.25-42*rise;
+    // Keep Survival gains inside the horizon once the inner lane is active.
+    const size=(pop.centered?Math.max(11/scale,16):Math.max(14/scale,17))*(1+.42*power+.12*pulse);
+    const x=pop.x, y=pop.centered?0:pop.y-size*1.25-42*rise;
     ctx.globalAlpha=Math.min(1,(clock-pop.born+.02)*14,2*(1-rise));
     ctx.font=`${size}px Display, sans-serif`;
     ctx.lineWidth=size*.26;
-    const text='+'+formatScore(pop.points);
+    const text='+'+(pop.mass ? pop.mass.toFixed(2) : formatScore(pop.points));
     ctx.strokeText(text,x,y);
     ctx.fillStyle=pulse>.5?'#fff8d6':amber;
     ctx.shadowColor=amber;
@@ -1818,7 +1853,8 @@ function draw() {
   }
   ctx.save();
   if(eight?.departing) drawDeparture(eight.departing);
-  if(eight?.ejected) drawEjection();
+  if(survival) evaporation.draw();
+  else if(eight?.ejected) drawEjection();
   else if(finish===0) drawPair();
   else drawMerger();
   for(const p of sparks) {
@@ -1851,7 +1887,7 @@ let last=performance.now(), accumulator=0, second=-1;
 function frame(now) {
   accumulator+=Math.min(.1,(now-last)/1000); last=now;
   while(accumulator>=1/120) { step(1/120); accumulator-=1/120; }
-  const gap=separation-playerRadius()-coreRadius();
+  const gap=survival ? mass*24 : separation-playerRadius()-coreRadius();
   const nearest=eight && rival?Math.min(gap,hypot(player.x-rival.x,player.y-rival.y)-playerRadius()-radius(rival.mass)):gap;
   mix?.update(mass,core,nearest,held.size>0);
   if(second!==Math.floor(elapsed)) {

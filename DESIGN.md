@@ -4,17 +4,16 @@
 Pull the camera back and the remnant is already circling something much bigger.
 The player has grown; the frame of reference has changed.
 
-**Survival promise:** chase the highest score. Keep its original two-body
-simulation, flybys, time bonuses and Nova multiplier. Leave strategy for
-the player to discover. Campaign encounters do not spill into Survival.
+**Survival promise:** keep a microscopic black hole alive against Hawking
+radiation. Flick particles into each other to feed the central horizon.
 
 **Chaos promise:** be the last black hole left. Win consecutive systems
 as stabilizing forces fall away and the three bodies interact freely.
 
 ## Design rules
 
-- One input. Hold to accelerate, release to coast. Campaign and Survival
-  run clockwise; Chaos can reverse direction.
+- In Campaign and Chaos, hold to accelerate and release to coast.
+  Campaign runs clockwise and Chaos can reverse direction.
   Player mass changes boost response time, capped at a 0.32-second time
   constant before upgrades. Aim for a minute or two per encounter.
 - The mint Campaign core gains 0.065 mass per second of active play on top
@@ -22,6 +21,10 @@ as stabilizing forces fall away and the three bodies interact freely.
   lead still requires feeding. The red Campaign satellite grows only by
   feeding. In Chaos, each opponent gains 0.065 mass per second. If they
   merge, the surviving core continues at the single-opponent rate.
+- In Campaign and Chaos the core and red rival gain 20% extra mass from grains,
+  Novas, comets and siphoned plasma. Each opponent carries its own fractional
+  gains. The bonus leaves the stellar supply, passive growth and black hole
+  merger amounts unchanged. Escaping matter earns nothing.
 - Introduce one idea at a time. Give a short cue and a legible first
   opportunity before asking players to combine skills. No blocking tutorial.
 - Amber is always you; mint is the primary rival; pink is a Nova. Use a
@@ -144,6 +147,78 @@ disk continually replenishes at its outer edge. Grains detach and enter
 free flight near either horizon or when struck by a Nova shockwave. Follow
 the denser sections without missing the incoming clouds. This encounter
 uses its own `disk` record so it cannot overwrite an old Crossroads score.
+
+## Survival — evaporation
+
+One amber black hole starts at the center with 12 mass. Thirteen particles
+drift in opposite directions on two rings. Grab one, swipe toward another
+and release to fire. A quick flick travels faster. Hold to slow the rings
+and preview bounces, splits and blast areas. Radiation continues while
+aiming. On a keyboard, select with left or right, aim with up or down and
+shoot with Space.
+
+The launch color activates on the first hit. Each direct hit also breaks
+the target and activates its color. Matching effects fire once per hit.
+
+* Purple reflects the shot. Clip the edge to change its direction.
+* Cyan carries the shot straight through unless purple reflects it.
+* Pink sends two shots out at an angle. A bouncing or piercing shot
+  continues alongside them.
+* Blue shatters nearby particles. Splash damage adds to the combo
+  without triggering more color effects.
+
+As the hole grows, the rings expand and the particles shrink. Their
+touch range stays the same. At 30 mass the two rings move outward and
+six more particles appear on a new inner ring.
+
+* Orange (Relay) fires a bolt at the nearest available particle that the
+  combo hasn't used. It can trigger another effect, including a relay.
+* Green (Charge) adds 50% mass to that hit and all later hits in the
+  same combo, including other branches. Repeated charges do not stack.
+
+### Unlockable belts
+
+The highest mass reached during a run determines which belts unlock.
+Up to four rings fit on the radar at once. Starting with Temporal, the
+innermost ring spirals into the horizon over one second and grants 5% of
+the incoming belt's threshold as mass. The remaining rings move inward.
+The new pair of powers appears on the outside alongside familiar colors.
+Retired powers can return in these mixed slots. Pause to browse the
+unlocked powers. A retry starts over with the original two rings.
+
+| Ring | Mass | Belt | Powers |
+| --- | ---: | --- | --- |
+| 4 | 60 | Wormhole | Portal exits toward the center from the linked gate. Angle the flick to steer left or right. Mirror sends two shots inward on opposite sides of the center line. Glancing hits spread them farther apart. |
+| 5 | 120 | Temporal | Stasis stops radiation for two seconds. Echo repeats the original flick one second after contact. |
+| 6 | 250 | Volatile | Supernova arms on first contact and detonates on the next direct hit. Catalyst doubles the next three direct reactions across the combo. |
+| 7 | 500 | Singularity | Micro singularities cluster nearby targets for 1.8 seconds. Prism carries the powers it encounters into later hits. |
+| 8 | 1,000 | Event Horizon | Antimatter converts nearby particles to mass immediately. Quasar sweeps the full line of fire for 0.7 seconds and triggers direct reactions. |
+
+Flicking an unarmed Supernova and landing a hit returns it to its slot
+armed. Look for the pulsing orange rim. Catalyst can arm and detonate it
+in one hit. Other doubled effects include extra branches, wider blasts,
+longer freezes and a second beam perpendicular to the first. After a flick
+or a shatter, the empty slot refills in 1.5 seconds. Stasis takes nine
+seconds to return. Chained freezes share a six-second
+window. One full second of resumed radiation resets that window. The
+clock keeps running during a freeze.
+
+All branches of a flick share one combo. Each ring slot can pay out once
+per flick, including echoes, beam hits and split shots. Fragments feed the
+hole as they arrive unless Antimatter absorbs the target immediately.
+The first target gives 1.6 mass and 100 points before upgrades.
+Additional targets give 0.6 mass apiece and 20 more points than the
+previous target, up to 200 points each. Targets in belts 4 through 8
+give 12%, 24%, 36%, 48% and 60% extra mass respectively.
+Misses recycle without feeding.
+Before insulation, baseline radiation starts at 0.50 mass per second
+and doubles smoothly every minute. It reaches 2 mass per second after
+two minutes, 8 after four and 32 after six. Below 10 mass, the hole
+loses mass faster as it shrinks. At zero it evaporates and the run ends.
+
+Survival retains its time bonus, records and score-based Flux. Previously
+purchased ranks apply to collision mass, starting mass, radiation resistance,
+collision range, collision points and time points, in the original order.
 
 ## Chaos — playable
 
