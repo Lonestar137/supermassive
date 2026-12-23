@@ -13,7 +13,7 @@ let scale, cx, cy, ratio, state, angle, speed, elapsed, mass, core, next;
 let matter, sparks, history, finish, clock = 0, sound = true, audio;
 let star, nextStar, cloudIndex;
 levels.forEach((l,i)=>$('level').add(new Option(`${i+1} · ${l.name}`)));
-const survivalStart={player:14,core:26};
+const survivalStart={player:14,core:26,track:'The Night Side'};
 let level = 0, particles;
 let modifiers, fractionalMass, payout;
 // 65 thousandths per second. Allow for accumulated fixed-step rounding.
@@ -45,7 +45,13 @@ try {
 function enableAudio() {
   if (!window.AudioContext) return;
   audio ??= new AudioContext();
-  mix ??= createGameAudio(audio,()=>playSong(selectedTrack+(repeatSong?0:1)));
+  mix ??= createGameAudio(audio,()=>playSong(selectedTrack+(repeatSong?0:1)),()=>{
+    if(playback!=='playing') return;
+    playback='unavailable';
+    seeking=false;
+    cue=0;
+    showPlayer();
+  });
   audio.resume();
 }
 function syncAudio() {
@@ -66,9 +72,9 @@ function showPlayer() {
   $('trackNumber').textContent=`${selectedTrack+1} / ${soundtrack.length}`;
   $('instrument').textContent=song.sound;
   $('tempo').textContent=`${song.bpm} BPM`;
-  $('playState').textContent=running?'Now playing':playback==='idle'?'Soundtrack':playback;
-  $('seek').max=trackDuration(song);
-  $('duration').textContent=clockText(Math.round(trackDuration(song)));
+  $('playState').textContent=running?'Now playing':playback==='idle'?'Tidal Forces':playback;
+  $('seek').max=song.duration;
+  $('duration').textContent=clockText(Math.round(song.duration));
   $('playIcon').setAttribute('d',running?'M6 5h4v14H6ZM14 5h4v14h-4Z':'M6 4v16l13-8Z');
   $('playTrack').title=running?'Pause music':'Play music';
   $('playTrack').setAttribute('aria-label',$('playTrack').title);
@@ -319,7 +325,8 @@ function reset(preview = false) {
   modifiers=progress.begin(survival,chaos);
   const initial=chaos?chaosSystem(round):survival?survivalStart:levels[level];
   if(preview && playback==='idle' && !pickedSong) {
-    selectedTrack=survival?0:soundtrack.findIndex(song=>song.title===initial.track);
+    selectedTrack=Math.max(0,soundtrack.findIndex(song=>song.title===initial.track));
+    cue=0;
     showPlayer();
   }
   score=scoreRemainder=wave=noticeUntil=0;
@@ -1631,7 +1638,7 @@ function frame(now) {
   while(accumulator>=1/120) { step(1/120); accumulator-=1/120; }
   const gap=separation-playerRadius()-coreRadius();
   const nearest=eight && rival?Math.min(gap,hypot(player.x-rival.x,player.y-rival.y)-playerRadius()-radius(rival.mass)):gap;
-  mix?.update(mass,core,nearest,eight?Math.atan2(player.y,player.x):angle);
+  mix?.update(mass,core,nearest);
   if(second!==Math.floor(elapsed)) {
     second=Math.floor(elapsed);
     document.querySelector('time').textContent='T+ '+clockText(second);

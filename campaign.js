@@ -12,16 +12,16 @@ const starTypes={
 // Order is persistent: level indices are also the keys in saved records.
 const levels=[
   {name:'Genesis',player:15,core:24.5,sky:'#09534688',unit:1,
-    lesson:'Hold to accelerate · Release to coast',track:'Greensleeves',
+    lesson:'Hold to accelerate · Release to coast',track:'The Long Fall',
     streams:[142,24],gentle:true},
   {name:'The Companion',player:14,core:25,sky:'#11497499',unit:8,
-    lesson:'Siphon the blue star before the core does',track:'Moonlight Sonata',
+    lesson:'Siphon the blue star before the core does',track:'Signal Through Ice',
     streams:[92,32],paths:[['blue',310,.65,20,.94,-1.57]]},
   {name:'The Asteroid Graveyard',player:12,core:27,sky:'#71352188',unit:64,
-    lesson:'Heavy comets bend your orbit · Follow the fragments',track:'Danse Macabre',
+    lesson:'Heavy comets bend your orbit · Follow the fragments',track:'Periapsis',
     streams:[110,34],fracture:3},
   {name:'The Galactic Center',player:10,core:29,sky:'#54276888',unit:512,
-    lesson:'Small stars yield more · Pass closer to siphon',track:'New World Largo',
+    lesson:'Small stars yield more · Pass closer to siphon',track:'Light Takes Years',
     streams:[105,38],paths:[
       ['giant',330,.64,24,.75,-1.05],
       ['yellow',269,.53,18,2.64,-3.1],
@@ -29,12 +29,12 @@ const levels=[
       ['neutron',354,.61,29,5.7,1.7]
     ]},
   {name:'Three-Body Problem',player:8,core:32,sky:'#76253888',unit:4096,
-    lesson:'Outgrow the red rival before touching it',track:'Mars',
+    lesson:'Outgrow the red rival before touching it',track:'Roche Limit',
     streams:[119,32],fracture:5,rival:true,paths:[
       ['yellow',257,.49,17,-.45,-1.1],['neutron',345,.61,26,2.1,2.7]
     ]},
   {name:'The Accretion Disk',player:8,core:34,sky:'#184f5399',unit:32768,
-    lesson:'Ride the golden streams · Catch the dense knots',track:'Solar Wind',
+    lesson:'Ride the golden streams · Catch the dense knots',track:'When the Stars Go Out',
     streams:[110,26],disk:true,paths:[]}
 ];
 
@@ -55,7 +55,7 @@ function chaosSystem(round) {
   const difficulty=Math.min(10,round-1);
   const formation=formations[round===1?0:Math.floor(random()*formations.length)];
   return {...formation,player:11,core:22+difficulty*.7,secondCore:20+difficulty*.6,
-    lesson:formation.lesson??'Be the last one left · Avoid ejection',track:'Blue Danube',
+    lesson:formation.lesson??'Be the last one left · Avoid ejection',track:'Tidal Lock',
     streams:[175,36],eight:true,paths:[]};
 }
 

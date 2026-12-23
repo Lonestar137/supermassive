@@ -46,15 +46,22 @@ as stabilizing forces fall away and the three bodies interact freely.
 
 The level picker exposes every system for practice. Use the same indices
 for records across revisions. After a victory, advance using the results
-button. A loss retries that system. Completing the fifth ends the chapter.
+button. A loss retries that system. Completing the sixth ends the chapter.
 
 | System | Focus | Visual identity | Suggested opening track |
 | --- | --- | --- | --- |
-| 1. Genesis | Boost, coast, intercept | Green phosphor | Greensleeves |
-| 2. The Companion | Intercept a shared plasma supply | Blue corona | Moonlight Sonata |
-| 3. The Asteroid Graveyard | Read tidal debris | Copper | Danse Macabre |
-| 4. The Galactic Center | Anticipate close passes | Violet | New World Largo |
-| 5. Three-Body Problem | Choose when to engage | Crimson | Mars |
+| 1. Genesis | Boost, coast, intercept | Green phosphor | The Long Fall |
+| 2. The Companion | Intercept a shared plasma supply | Blue corona | Signal Through Ice |
+| 3. The Asteroid Graveyard | Read tidal debris | Copper | Periapsis |
+| 4. The Galactic Center | Anticipate close passes | Violet | Light Takes Years |
+| 5. Three-Body Problem | Choose when to engage | Crimson | Roche Limit |
+| 6. The Accretion Disk | Catch dense knots | Gold | When the Stars Go Out |
+
+The Tidal Forces playlist starts Survival with The Night Side and Chaos with
+Tidal Lock. The mixer plays all nine recordings in album order, including
+A Sun in Reverse. A saved song choice takes precedence over suggestions.
+The browser streams one MP3 at a time. Use a server with HTTP byte-range
+support for seeking during local tests.
 
 ### 1. Genesis
 
